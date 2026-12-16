@@ -1,0 +1,6 @@
+node_modules/
+out/
+.DS_Store
+data/page-*.json
+data/all.json
+data/series-*.json

@@ -1,0 +1,10 @@
+{
+  "name": "issue-timeline",
+  "private": true,
+  "type": "module",
+  "description": "Local web app prototype: open issues/PRs stock timeline for a selected repo",
+  "scripts": {
+    "start": "node server.mjs",
+    "start:fixed": "END_DATE=2026-12-16 node server.mjs"
+  }
+}
