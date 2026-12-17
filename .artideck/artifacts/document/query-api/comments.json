@@ -1,0 +1,709 @@
+{
+  "version": 1,
+  "threads": [
+    {
+      "id": "CBuc_O1IRGluLdeXzKcnT",
+      "anchor": {
+        "blockId": "1N4uaZ0G",
+        "quote": "Fork：这个 API 由谁运行？"
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-17T14:03:26.129Z",
+      "statusBy": "agent",
+      "statusName": "Lody",
+      "messages": [
+        {
+          "id": "IPC54Gu4WD",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "这里我不确定，因为我不想把它做成一个需要付费、需要我去承担服务器花费的工具",
+          "at": "2026-12-17T14:01:19.419Z"
+        },
+        {
+          "id": "pCOqrsQTn-",
+          "author": "agent",
+          "name": "Lody",
+          "text": "明白，那「托管」按不产生需要你承担的服务器账单来做。我把零成本托管方案和成本红线放进第 2 轮一起定。",
+          "at": "2026-12-17T14:03:25.873Z"
+        }
+      ]
+    },
+    {
+      "id": "07EDLdZW4z6WHtRWiXzyR",
+      "anchor": {
+        "blockId": "c_iqECNS",
+        "quote": "明细列表响应体积最大，等真有调用方要再加。"
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-17T14:04:46.181Z",
+      "statusBy": "agent",
+      "statusName": "Lody",
+      "messages": [
+        {
+          "id": "CXx6Q1u2iz",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "合理，我初步感觉后续应该也不会支持明细列表",
+          "at": "2026-12-17T14:01:19.419Z"
+        },
+        {
+          "id": "0TqJvOmEL3",
+          "author": "agent",
+          "name": "Lody",
+          "text": "收到，后续也不支持明细列表，已记进「已定」。",
+          "at": "2026-12-17T14:04:45.925Z"
+        }
+      ]
+    },
+    {
+      "id": "_0wmfzeIsR",
+      "anchor": {
+        "blockId": "cQ7pMOiy",
+        "quote": "",
+        "ask": "interval-owner",
+        "choice": "stats",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T13:59:57.174Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "gOCcaEUNEf",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "API 返回统计",
+          "at": "2026-12-17T13:59:57.174Z"
+        }
+      ]
+    },
+    {
+      "id": "21r57etVxC",
+      "anchor": {
+        "blockId": "qCv10BEO",
+        "quote": "",
+        "ask": "history-range",
+        "choice": "full-daily",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T14:00:12.352Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "3E1AWMhU85",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "默认全量每日点",
+          "at": "2026-12-17T14:00:12.352Z"
+        }
+      ]
+    },
+    {
+      "id": "L3fvtDItjR",
+      "anchor": {
+        "blockId": "Ositwhrc",
+        "quote": "",
+        "ask": "other-consumers",
+        "choice": null,
+        "answer": "比如 gistats 的公开站点的做图功能"
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T14:01:18.181Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "g8ZERkex2S",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "比如 gistats 的公开站点的做图功能",
+          "at": "2026-12-17T14:01:18.181Z"
+        }
+      ]
+    },
+    {
+      "id": "p86T7XIu5f",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "runtime-shape",
+          "data-surface",
+          "interval-owner",
+          "history-range",
+          "other-consumers"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T14:01:19.419Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "7zru6OVpzd",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "Submitted the answers",
+          "at": "2026-12-17T14:01:19.419Z"
+        }
+      ]
+    },
+    {
+      "id": "dqrTI24LUj",
+      "anchor": {
+        "blockId": "nmNieagn",
+        "quote": "",
+        "ask": "runtime-shape",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T14:03:26.366Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "vNkAMJkzXz",
+          "author": "agent",
+          "name": "Lody",
+          "text": "已落入已定：公共托管 API，并带上评论里的零成本前提。托管方案与成本红线在第 2 轮确认。",
+          "at": "2026-12-17T14:03:26.366Z"
+        }
+      ]
+    },
+    {
+      "id": "d1DfiN8YFW",
+      "anchor": {
+        "blockId": "4intfMqe",
+        "quote": "",
+        "ask": "data-surface",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T14:03:26.589Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "Yg_ETJiMh0",
+          "author": "agent",
+          "name": "Lody",
+          "text": "已落入已定：存量时序、每日 flow 计数、创建节奏统计；明细列表确定不做。",
+          "at": "2026-12-17T14:03:26.589Z"
+        }
+      ]
+    },
+    {
+      "id": "uv7juCiZRN",
+      "anchor": {
+        "blockId": "cQ7pMOiy",
+        "quote": "",
+        "ask": "interval-owner",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T14:03:26.806Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "f8lK5VqEL8",
+          "author": "agent",
+          "name": "Lody",
+          "text": "已落入已定：API 只返回统计，GHFS 自己换算 interval。",
+          "at": "2026-12-17T14:03:26.806Z"
+        }
+      ]
+    },
+    {
+      "id": "JwjAOgExQu",
+      "anchor": {
+        "blockId": "qCv10BEO",
+        "quote": "",
+        "ask": "history-range",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T14:03:27.020Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "qfnijCuHJQ",
+          "author": "agent",
+          "name": "Lody",
+          "text": "已落入已定：默认全量每日点，支持 from/to 裁剪；节奏统计默认最近 90 天。",
+          "at": "2026-12-17T14:03:27.020Z"
+        }
+      ]
+    },
+    {
+      "id": "RC4Fr3HRwQ",
+      "anchor": {
+        "blockId": "Ositwhrc",
+        "quote": "",
+        "ask": "other-consumers",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T14:03:27.235Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "r5Ed8S9ZbO",
+          "author": "agent",
+          "name": "Lody",
+          "text": "已落入已定：gistats 公开站点的做图功能也会消费这个 API。具体图种在第 2 轮追问。",
+          "at": "2026-12-17T14:03:27.235Z"
+        }
+      ]
+    },
+    {
+      "id": "ECw5RPVaLr",
+      "anchor": {
+        "blockId": "o3rkuN9g",
+        "quote": "",
+        "ask": "hosting-shape",
+        "choice": "actions-pipeline",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T16:15:33.066Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "5B2CpCG-hA",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "Actions 生成数据 + 免费查询层",
+          "at": "2026-12-17T16:15:33.066Z"
+        }
+      ]
+    },
+    {
+      "id": "cQCqZJCqnp4pRwM2k6vOB",
+      "anchor": {
+        "blockId": "9-JCeIfA",
+        "quote": "推荐：GitHub Actions 定时抓取并生成数据，静态发布到免费托管，前面用一个免费 Worker 提供查询参数和 CORS。理由是零费用下最稳，GitHub token 只放在 Actions secret，公开站点和 GHFS 走同一个免费查询层，抓大仓库也不受 Worker 单次请求限制。"
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-17T16:18:49.866Z",
+      "statusBy": "agent",
+      "statusName": "Lody",
+      "messages": [
+        {
+          "id": "ld-61obsy_",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "没看懂这个，解释一下？",
+          "at": "2026-12-17T16:16:57.094Z"
+        },
+        {
+          "id": "l3BY14fEHF",
+          "author": "agent",
+          "name": "Lody",
+          "text": "推荐的做法是把“抓数据”和“回答查询”拆开。\n\n1. GitHub Actions 是 GitHub 自带的免费定时任务。每天它跑一次，用存在仓库 secret 里的 GitHub token，把收录 repo 的 issue/PR 的 created_at 和 closed_at 拉下来，生成每个 repo 一个 JSON 文件。\n2. 这些 JSON 发布到免费静态托管上（比如 Cloudflare Pages 或 GitHub Pages），就是一堆公开可读的文件。\n3. 前面放一个很薄的免费 Cloudflare Worker：它只负责看懂 URL 里的查询参数（比如 from/to），读对应 JSON，裁剪后带 CORS 返回。它不碰 GitHub，也不存大数据库，所以几乎碰不到免费额度的限制。\n4. 公开站点和 GHFS 都调用这个 Worker 的同一个 URL。\n\n好处是没有需要一直付费的服务器，GitHub token 只在 Actions 里，抓几千个 issue 的大仓库也不用担心 Worker 单次请求超时或子请求数上限。代价是数据每天更新一次（第 5 题也选了 daily），新收录一个 repo 要等下一次 Actions 或手动触发。\n\n对比另外几个选项：worker-lazy 是每次查询请求自己去抓 GitHub，免费 Worker 一次请求最多 50 个上游请求、CPU 只有 10ms，大仓库一次抓不完。hybrid 是常用 repo 预先抓好、新 repo 排队等 Actions。static-only 是只放 JSON 文件，没有统一查询参数，谁用谁自己算。",
+          "at": "2026-12-17T16:18:49.626Z"
+        }
+      ]
+    },
+    {
+      "id": "96J39POESZS4xIUrw_7ct",
+      "anchor": {
+        "blockId": "fVbemPNI",
+        "quote": "推荐：严格零费用，只用免费额度，超出就限流或降级，不自动产生账单。理由是先把用量跑出来，确实有人用再谈付费层。"
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-17T16:18:36.474Z",
+      "statusBy": "agent",
+      "statusName": "Lody",
+      "messages": [
+        {
+          "id": "cB1_Pjjb-c",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "同样没看懂，先解释上面那个。",
+          "at": "2026-12-17T16:16:57.094Z"
+        },
+        {
+          "id": "MW10ck3gFv",
+          "author": "agent",
+          "name": "Lody",
+          "text": "这条的意思是整套方案只用免费额度，不绑信用卡也不开付费 plan。免费额度用完时（比如一天 10 万次请求），API 直接返回限流或稍后再试，不会自动升级到付费套餐产生账单。所以是硬上限，不是尽量省钱。",
+          "at": "2026-12-17T16:18:36.225Z"
+        }
+      ]
+    },
+    {
+      "id": "pk_DrVAVZh",
+      "anchor": {
+        "blockId": "nieoR6ZS",
+        "quote": "",
+        "ask": "public-access",
+        "choice": "public-limited",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T16:16:10.895Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "seYFN8MIYX",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "公开只读，无 key，按 IP 轻限流",
+          "at": "2026-12-17T16:16:10.895Z"
+        }
+      ]
+    },
+    {
+      "id": "BZJZVJmhBl",
+      "anchor": {
+        "blockId": "luWLFQfL",
+        "quote": "",
+        "ask": "cadence-shape",
+        "choice": "both",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T16:16:19.464Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "lR1ShKHonV",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "合并与分类型都返回",
+          "at": "2026-12-17T16:16:19.464Z"
+        }
+      ]
+    },
+    {
+      "id": "JzbfosgFL0dUrQVEK_zFI",
+      "anchor": {
+        "blockId": "5y8xLhWM",
+        "quote": "包含窗口内新增数、平均间隔和中位间隔。"
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-17T16:18:36.949Z",
+      "statusBy": "agent",
+      "statusName": "Lody",
+      "messages": [
+        {
+          "id": "mah-fHDBhr",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "其实平均间隔这些东西可以在 ghfs 里面算，不用做成 gistats 提供的信息。",
+          "at": "2026-12-17T16:16:57.094Z"
+        },
+        {
+          "id": "4aVMu109aw",
+          "author": "agent",
+          "name": "Lody",
+          "text": "同意，那 gistats 不再返回平均间隔、中位间隔这类预制节奏统计。它只提供分 issues / PRs 的每日 created / closed 计数，GHFS 拿到这些计数自己算窗口内新增数和平均间隔，再换算成同步间隔。这样 gistats 的返回更薄，也不会把 GHFS 的算法写进 API。",
+          "at": "2026-12-17T16:18:36.708Z"
+        }
+      ]
+    },
+    {
+      "id": "Govm6MjUHE",
+      "anchor": {
+        "blockId": "mtWD8bae",
+        "quote": "",
+        "ask": "refresh-cadence",
+        "choice": "daily",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T16:16:52.223Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "JSij1XJ8s9",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "每天一次，可手动触发",
+          "at": "2026-12-17T16:16:52.223Z"
+        }
+      ]
+    },
+    {
+      "id": "sffInE-Aqi",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "hosting-shape",
+          "cost-ceiling",
+          "public-access",
+          "cadence-shape",
+          "refresh-cadence",
+          "site-charts"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T16:16:57.094Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "96HUyZ23dd",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "Submitted the answers",
+          "at": "2026-12-17T16:16:57.094Z"
+        }
+      ]
+    },
+    {
+      "id": "bR0-Bpg0Xb",
+      "anchor": {
+        "blockId": "o3rkuN9g",
+        "quote": "",
+        "ask": "hosting-shape",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T16:18:55.191Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "Sq07H2z8-F",
+          "author": "agent",
+          "name": "Lody",
+          "text": "已按 actions-pipeline 落入已定：GitHub Actions 生成静态数据，免费查询层提供统一查询参数。评论里的疑问已在对应线程解释。",
+          "at": "2026-12-17T16:18:55.191Z"
+        }
+      ]
+    },
+    {
+      "id": "-X2dhpoTQc",
+      "anchor": {
+        "blockId": "tFra29D0",
+        "quote": "",
+        "ask": "cost-ceiling",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T16:18:55.420Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "qsKOIW6_0D",
+          "author": "agent",
+          "name": "Lody",
+          "text": "已按 zero-strict 落入已定：只用免费额度，超额限流或降级，不产生账单。",
+          "at": "2026-12-17T16:18:55.420Z"
+        }
+      ]
+    },
+    {
+      "id": "ezg762bTDt",
+      "anchor": {
+        "blockId": "nieoR6ZS",
+        "quote": "",
+        "ask": "public-access",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T16:18:55.630Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "Lq8xn_6-KD",
+          "author": "agent",
+          "name": "Lody",
+          "text": "已按 public-limited 落入已定：公开只读、无 key、开放 CORS、按 IP 轻限流。",
+          "at": "2026-12-17T16:18:55.630Z"
+        }
+      ]
+    },
+    {
+      "id": "Jd7A2NfZNK",
+      "anchor": {
+        "blockId": "luWLFQfL",
+        "quote": "",
+        "ask": "cadence-shape",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T16:18:55.844Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "BXfsZ85j2O",
+          "author": "agent",
+          "name": "Lody",
+          "text": "评论更正了这题：gistats 不返回平均/中位间隔等预制节奏统计，只返回分 issues / PRs 的每日 created / closed 计数，GHFS 自己从这些计数算节奏。",
+          "at": "2026-12-17T16:18:55.844Z"
+        }
+      ]
+    },
+    {
+      "id": "_rygv7242g",
+      "anchor": {
+        "blockId": "mtWD8bae",
+        "quote": "",
+        "ask": "refresh-cadence",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T16:18:56.058Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "dGNipBOcML",
+          "author": "agent",
+          "name": "Lody",
+          "text": "已按 daily 落入已定：每天定时刷新一次，可手动触发。",
+          "at": "2026-12-17T16:18:56.058Z"
+        }
+      ]
+    },
+    {
+      "id": "4k1-9vTQvC",
+      "anchor": {
+        "blockId": "4qtC3tAg",
+        "quote": "",
+        "ask": "site-charts",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T16:18:56.274Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "aVtwSn5lwd",
+          "author": "agent",
+          "name": "Lody",
+          "text": "未作答，按假设处理：公开站点第一版保留现有 open issues / open PRs 存量曲线，不新增图种；flow 数据通过 API 开放，之后再加图不用改 API。",
+          "at": "2026-12-17T16:18:56.274Z"
+        }
+      ]
+    },
+    {
+      "id": "Y9H-5F5qmt",
+      "anchor": {
+        "blockId": "Z485pGNa",
+        "quote": "",
+        "ask": "approve",
+        "choice": null,
+        "answer": "我们提供给 ghfs 是提供一个 http api 还是一个 npm 包？差异在哪？"
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T16:44:06.929Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "rDwMUUlYyk",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "我们提供给 ghfs 是提供一个 http api 还是一个 npm 包？差异在哪？",
+          "at": "2026-12-17T16:44:06.929Z"
+        }
+      ]
+    },
+    {
+      "id": "8JF11pI8EH",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "approve"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T16:44:08.561Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "ijlJIdOBoe",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "Submitted the answers",
+          "at": "2026-12-17T16:44:08.561Z"
+        }
+      ]
+    },
+    {
+      "id": "9mf0RRoHNi",
+      "anchor": {
+        "blockId": "J9ZED7NF",
+        "quote": "",
+        "ask": "approve-5",
+        "choice": "approve",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T17:40:09.380Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "l3tnyk8Syc",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "approve",
+          "at": "2026-12-17T17:40:09.380Z"
+        }
+      ]
+    },
+    {
+      "id": "wk-P7wrDnr",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "approve-5"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T17:40:10.328Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "GHcQTdmP-Q",
+          "author": "human",
+          "name": "0froq",
+          "avatar": "/api/avatar/user/wgrdy23vnNkeg_UdZOcZ",
+          "text": "Submitted the answers",
+          "at": "2026-12-17T17:40:10.328Z"
+        }
+      ]
+    },
+    {
+      "id": "-6ApRXrkkm",
+      "anchor": {
+        "blockId": "J9ZED7NF",
+        "quote": "",
+        "ask": "approve-5",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-17T17:40:28.406Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "AqvrfotqpJ",
+          "author": "agent",
+          "name": "Lody",
+          "text": "已批准，设计定稿，按文档进入实现。",
+          "at": "2026-12-17T17:40:28.406Z"
+        }
+      ]
+    }
+  ]
+}

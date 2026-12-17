@@ -1,0 +1,172 @@
+<doc>
+  <h1 id="pXkJEZWP">gistats 公开查询 API 与可嵌入实现</h1>
+  <p id="iAGhKOyZ">gistats 用同一套数据模型和 API 契约提供三种形态：可嵌入的核心包、best-effort 公开 API 与公开站点、可自部署的整套服务。repo 是 URL 参数，支持任意公开 repo。</p>
+  <h2 id="z3FTSJ5d">为什么做</h2>
+  <p id="kmRwwWzZ">gistats 现在是一个本机原型：<code>server.mjs</code> 读本地缓存，缺数据时现抓 GitHub，<code>lib/series.mjs</code> 用 <code>created_at</code> 和 <code>closed_at</code> 算每日存量曲线，前端只展示 open issues 和 open PRs 存量。</p>
+  <p id="EllNo8K7">GHFS 的 hub 自动同步目前是全局单间隔，<code>src/hub/auto-sync.ts</code> 用一个 timer 轮询所有项目，配置范围限制在 1 分钟到 1 小时。GHFS 需要按每个 repo 的新 issue/PR 节奏决定同步间隔。GHFS 是本地 Web App，按用户自己的 GitHub token 取数更合适，所以它使用可嵌入的核心包，不走公共 API。公开站点和愿意部署公共 API 的项目用另一种形态。</p>
+  <h2 id="f5A72m96">目标</h2>
+  <ul id="Z_i3lNdl">
+    <li id="WW1bqmZ5">提供一份开箱即用的核心实现：GitHub 取数、每日 open / created / closed 聚合、统一响应格式。</li>
+    <li id="Knszud4l">支持任意公开 repo，repo 是 URL 参数。</li>
+    <li id="qb-MJAsf">提供一个公共 best-effort API 和公开站点，任何人无 key 可调。</li>
+    <li id="fhLOdZ_K">提供可自部署模板：每个项目用自己仓库的 Action、自己的 GitHub token 和额度运行自己的实例。</li>
+    <li id="pTSA-R72">三种形态共用同一套数据模型、计算逻辑和接口契约。</li>
+    <li id="a5jJ8H37">整套方案只使用免费额度，不产生需要维护者承担的账单。</li>
+  </ul>
+  <h2 id="JAYZzmDH">非目标</h2>
+  <ul id="9hjUUguE">
+    <li id="EE0x7xvw">不做私有 repo，也不接受调用方通过公共 API 传入自己的 GitHub token。</li>
+    <li id="xViPPDao">不做 issue/PR 明细列表。</li>
+    <li id="2ORSL8Gb">不提供预制派生统计：平均间隔、中位间隔、峰值、终点、推荐同步间隔都由调用方从每日点自己算。</li>
+    <li id="U0dMJuyG">不做实时或小时级数据，日粒度就是设计上限。</li>
+    <li id="j1mBaUIL">不提供有 SLA 或保证容量的公共 API，公共实例是 best-effort。</li>
+    <li id="wNicwtkG">免费额度超出时限流或降级，不自动升级付费 plan。</li>
+    <li id="8_TtE23j">不重建 reopen 历史。存量只由 <code>created_at</code> 和 <code>closed_at</code> 推算。</li>
+    <li id="mRiQIHH8">不改 GHFS 的同步策略逻辑，interval 怎么算由 GHFS 自己决定。</li>
+  </ul>
+  <h2 id="TAH3Nu0d">约束</h2>
+  <ul id="4RLyyNdo">
+    <li id="Pn22XksV">整套方案必须在免费额度内：Cloudflare 免费 Worker 额度和 GitHub Actions 免费额度。</li>
+    <li id="m2Fpx21Z">GitHub token 只放 secret 或由核心包调用方持有，不进入浏览器或响应。</li>
+    <li id="gr7f5uWj">数据源沿用现有原型：GitHub REST <code>GET /repos/{owner}/{repo}/issues?state=all&amp;per_page=100&amp;sort=created&amp;direction=asc</code>，用 <code>pull_request</code> 字段区分 PR。</li>
+    <li id="ahHqAHAK">按 UTC 日期聚合，日期键取 ISO 时间戳前 10 位。</li>
+    <li id="JnWQhBuh">宿主仓库必须是公开仓库，Worker 从公开 raw 地址读取数据。v1 不支持用私有仓库当缓存宿主（我的调用）。</li>
+  </ul>
+  <h2 id="7JfNGCs0">三种形态</h2>
+  <ol id="SNPCwY1l">
+    <li id="ws3UiLk6"><b>核心包</b>：Node ESM 包，导出取数和聚合函数，输入 repo 和调用方的 GitHub token，输出统一的每日序列。CLI 和本机 <code>server.mjs</code> 都基于它。GHFS 依赖它，用每个用户本机自己的 GitHub token 查询任意 repo，不需要自建服务。</li>
+    <li id="f5YPeUwK"><b>公共实例</b>：gistats 仓库自己的 Action 抓数据、自己的数据分支存数据、Cloudflare 免费 Worker 提供公开 API 和公开站点。接受任意公开 repo，按 best-effort 运行，额度用完时限流或让新 repo 等待。</li>
+    <li id="7VIbkiXf"><b>自部署模板</b>：别的项目复制同一套 Worker 和 Action 配置到自己的仓库，用自己仓库的 Action、自己的 GitHub token 和额度运行自己的 API。各项目之间没有共享写权限，也不互相占额度。</li>
+  </ol>
+  <h2 id="NF9KOP7h">系统结构</h2>
+  <p id="-_6NxRGu">公共实例和自部署实例结构相同。数据缓存放在宿主仓库的一个数据分支里，不使用 Cloudflare D1、KV 或 R2。</p>
+  <codeblock id="-OzGTIB1" lang="text">调用方（公开站点 / 其他项目）
+        │  GET /v1/repos/:owner/:repo/timeline
+        ▼
+免费 Cloudflare Worker
+  ├─ 数据分支有该 repo 文件且未过期 ──► 200 返回
+  ├─ 文件存在但超过 24h ─────────────► 200 返回旧数据并排队刷新
+  └─ 文件不存在 ─────────────────────► 202 抓取中并排队抓取
+        │ 去重后触发 workflow_dispatch
+        ▼
+宿主仓库的 GitHub Actions（GitHub token 在 Actions secret）
+        │ 用核心包拉全量 issue/PR，算每日 open / created / closed
+        ▼
+数据分支里的 owner__repo.json 文件
+        │ Worker 从 raw.githubusercontent.com 读取并按 from/to 裁剪
+        ▼
+返回 JSON</codeblock>
+  <ol id="PL5bq4wB">
+    <li id="SqlAe9rp"><b>核心包</b>：负责 GitHub REST 翻页、日期聚合、生成每日序列和裁剪。Action 和 GHFS 都调用它，保证同一套算法。</li>
+    <li id="Gkfdmv1p"><b>Worker</b>：负责路由、参数校验、按 <code>from</code> 和 <code>to</code> 裁剪、CORS、基础限流、检查缓存时间、读取数据文件和触发抓取。它不直接拉 GitHub 历史数据。</li>
+    <li id="J4pEsJpT"><b>GitHub Actions</b>：通过 <code>workflow_dispatch</code> 接收 repo，用核心包抓取并生成该 repo 的 JSON，提交到宿主仓库的数据分支。单个 repo 失败时保留旧文件，首次失败记录错误状态。</li>
+    <li id="LdfxXj6a"><b>数据缓存</b>：宿主仓库的专用数据分支，每个 repo 一个 <code>owner__repo.json</code>，key 小写。Worker 每次请求从 raw 地址读取对应文件。过期判断看文件里的 <code>generatedAt</code>。</li>
+    <li id="3LRoT7ng"><b>触发权限</b>：Worker 用一个只限宿主仓库 <code>actions:write</code> 的细粒度 token 触发 workflow。Action 用自身 token 写数据分支。两者都放 secret。</li>
+    <li id="Xdm14-Qy"><b>去重和限流</b>：重复触发尽量用 Actions 的 concurrency 按 repo 合并，Worker 做按 IP 基础限流。公共实例最后一道防线是 GitHub token 额度和 Actions 并发限制。具体在免费能力内实现。</li>
+    <li id="fMY-GhaF"><b>本机开发</b>：<code>server.mjs</code> 用核心包提供同一套 <code>/v1/...</code> 路由，允许用本机 token 按需抓取，方便开发和测试。</li>
+  </ol>
+  <h2 id="1nXwb1_t">API 契约</h2>
+  <p id="8AHb9cWb">基础路径 <code>/v1</code>。错误响应统一为 <code>{ &quot;error&quot;: { &quot;code&quot;: &quot;...&quot;, &quot;message&quot;: &quot;...&quot; } }</code>。</p>
+  <ul id="PLYrMar9">
+    <li id="pikcJuKY"><code>GET /v1/health</code> 返回 <code>{ &quot;ok&quot;: true, &quot;generatedAt&quot;: &quot;&lt;ISO&gt;&quot; }</code>。</li>
+    <li id="7wC8L5Yl"><code>GET /v1/repos</code> 返回少量预热或示例 repo 列表及摘要，供公开站点做默认选项。这个列表不是可查范围的上限。</li>
+    <li id="Gpk9upkJ"><code>GET /v1/repos/:owner/:repo</code> 返回单个 repo 的元数据：<code>repo</code>、<code>generatedAt</code>、<code>firstDay</code>、<code>lastDay</code>、<code>counts</code>（issues 与 PRs 的总数和最后一天的 open 数）。未缓存时返回 202。</li>
+    <li id="HAVRDq_K"><code>GET /v1/repos/:owner/:repo/timeline?from=YYYY-MM-DD&amp;to=YYYY-MM-DD</code> 返回每日序列，issues 和 PRs 各自包含 <code>open</code>、<code>created</code>、<code>closed</code> 三条数组，连续覆盖请求范围，没有事件的日子值为 0。</li>
+  </ul>
+  <codeblock id="t2rZpvld" lang="json">{
+  &quot;repo&quot;: &quot;vuejs/language-tools&quot;,
+  &quot;generatedAt&quot;: &quot;2026-12-17T03:10:00Z&quot;,
+  &quot;from&quot;: &quot;2026-09-19&quot;,
+  &quot;to&quot;: &quot;2026-12-17&quot;,
+  &quot;issues&quot;: {
+    &quot;open&quot;:    [{ &quot;d&quot;: &quot;2026-09-19&quot;, &quot;v&quot;: 12 }],
+    &quot;created&quot;: [{ &quot;d&quot;: &quot;2026-09-19&quot;, &quot;v&quot;: 1 }],
+    &quot;closed&quot;:  [{ &quot;d&quot;: &quot;2026-09-19&quot;, &quot;v&quot;: 0 }]
+  },
+  &quot;prs&quot;: {
+    &quot;open&quot;:    [{ &quot;d&quot;: &quot;2026-09-19&quot;, &quot;v&quot;: 4 }],
+    &quot;created&quot;: [{ &quot;d&quot;: &quot;2026-09-19&quot;, &quot;v&quot;: 0 }],
+    &quot;closed&quot;:  [{ &quot;d&quot;: &quot;2026-09-19&quot;, &quot;v&quot;: 1 }]
+  }
+}</codeblock>
+  <p id="P6SJ0PWk">口径：<code>open</code> 是当日结束时的存量，等于累计 created 减 closed。<code>created</code> 和 <code>closed</code> 是当日发生的事件数。不返回峰值、终点或任何节奏统计。</p>
+  <ul id="_u0ZKckW">
+    <li id="bXqk7-y-"><code>from</code> 和 <code>to</code> 可选。默认返回该 repo 的全部已缓存历史到 <code>lastDay</code>。超出范围时裁剪到可用范围。</li>
+    <li id="vDnYFQsc">日期格式错误或 <code>from</code> 大于 <code>to</code> 返回 400。</li>
+    <li id="NpsFrs0z">未缓存过的 repo 返回 202，<code>status</code> 为 <code>pending</code>，带 <code>retryAfterSeconds</code>。第一次请求触发抓取，缓存可用后返回 200。</li>
+    <li id="uMQgXgOh">缓存超过 24 小时仍返回 200，响应里带 <code>&quot;refreshing&quot;: true</code>，同时后台排队刷新。</li>
+    <li id="PP84zh0s">私有 repo 或不存在的 repo 在抓取失败后返回 404 或 422，错误码例如 <code>REPO_NOT_FOUND</code>。</li>
+    <li id="KL1OH-NV">触发抓取失败或超过限流时返回 429 或 503，带 <code>Retry-After</code>。</li>
+    <li id="PV51MB2r">响应头带 <code>Access-Control-Allow-Origin: *</code>，并允许公共 CDN 缓存短时间。</li>
+  </ul>
+  <h2 id="0TKrvB85">核心包接口</h2>
+  <ul id="qr8hwEND">
+    <li id="MO_0QyTz"><code>fetchRepoDaily({ owner, repo, token, fetch? })</code>：拉取全量 issue/PR 并返回该 repo 的每日数据，形状与 timeline 响应的数据源一致，带 <code>generatedAt</code>。</li>
+    <li id="R2SQuxOu"><code>sliceTimeline(data, { from, to })</code>：按日期范围裁剪并返回 API 响应形状。</li>
+    <li id="dwJM-PH2">保留现有 <code>buildSeries</code> 的存量算法口径，并沿用 400 页翻页上限和错误类型。</li>
+    <li id="i2YwVnvR">GHFS 用这个包和自己的用户 token 获取每日 <code>created</code> 计数，再在自己的代码里算 cadence 和同步间隔。</li>
+    <li id="vCW0Evqv">包的具体命名、文件布局、类型声明方式和构建工具由实现决定。</li>
+  </ul>
+  <h2 id="ShkeM-jl">公共实例与额度</h2>
+  <ul id="-WdkWB0n">
+    <li id="MLeMo-J8">公共实例就是 gistats 仓库自己部署的那一份，供公开站点和外部 best-effort 调用。</li>
+    <li id="PEiL9ibh">Worker 免费额度是 100,000 请求/天，每次 API 请求都消耗一次，命中缓存也算。超了会限流到重置。</li>
+    <li id="LVH6ChUl">GitHub 抓取额度只在缓存未命中或超过 24 小时刷新时消耗。Actions 的 <code>GITHUB_TOKEN</code> 是 1,000 请求/小时/仓库，PAT 是 5,000 请求/小时。抓一个 repo 的请求数约为 issue 和 PR 总数除以 100。</li>
+    <li id="yfde8szy">GitHub 配额耗尽只影响新 repo 和刷新，已缓存的数据继续返回。Worker 请求额度耗尽才会让整个 API 暂时不可用。</li>
+    <li id="2fiw_2BY">公开仓库的 Actions 分钟数免费，但有排队和并发限制。</li>
+  </ul>
+  <h2 id="6KA2OjGO">公开站点</h2>
+  <p id="Mts4elJ1">第一版只保留现有的 open issues 和 open PRs 两张存量曲线，数据来自公共实例的 timeline 接口。不新增图种。每日 created 和 closed 数据已经在 API 里，之后加图不用改 API。输入未缓存过的 repo 时，页面显示抓取中并按 <code>retryAfterSeconds</code> 重试。</p>
+  <h2 id="BUpqC-JG">自部署</h2>
+  <ul id="XpOddkMJ">
+    <li id="tARXW3ri">宿主项目在自己的仓库里放同一套 Worker 脚本、Action workflow 和配置，使用自己的数据分支。</li>
+    <li id="dH4_DfU9">需要自己准备两个凭据：Worker 用的细粒度 token，只限本项目仓库 <code>actions:write</code>；Actions 写数据分支和抓 GitHub 所用的 token。</li>
+    <li id="E7BGjwvK">每个项目的 GitHub 抓取额度、Actions 并发和 Cloudflare 免费请求额度各自独立，不互相占用。</li>
+    <li id="iPBZOIo_">gistats 仓库本身是参考实现和模板，不提供跨项目的写权限或数据共享。</li>
+  </ul>
+  <h2 id="3iuh1_i5">已定的决定</h2>
+  <ul id="8QNrOXov">
+    <li id="EM5nMR0u">项目提供三种形态：可嵌入核心包、公共 best-effort API 与公开站点、可自部署整套（你）。</li>
+    <li id="tUoZxseG">公共实例接受任意公开 repo，按 best-effort 运行，不做只服务预置 repo（你）。</li>
+    <li id="JFsWrAHl">GHFS 作为本地 Web App 使用核心包和每个用户本机的 GitHub token，不走公共 API（你）。</li>
+    <li id="8x7uIyBP">其他接入项目各自部署自己的实例，用自己仓库的 Action 和 token（你）。</li>
+    <li id="mfmnITUD">repo 是 API 参数，支持任意公开 repo（你）。</li>
+    <li id="N94glupz">API 公共只读，无 key，开放 CORS，按 IP 轻限流（你）。</li>
+    <li id="hIbrgv2c">数据面是每日存量、每日 created/closed 计数，issues 与 PRs 分开。不提供平均或中位间隔，调用方自己算（你）。</li>
+    <li id="d60lSJLE">不做明细列表（你）。</li>
+    <li id="WZrozsH3">默认返回全量每日点，支持 <code>from</code> 和 <code>to</code> 裁剪（你）。</li>
+    <li id="9wA1R1P4">公开站点也消费这个 API，第一版图种沿用现有存量曲线（我的假设，经你确认方向）。</li>
+    <li id="UbsQ_k9D">缓存放在宿主仓库的数据分支，Worker 从 raw 地址读取，不使用 Cloudflare D1、KV 或 R2（我的调用，按你不想做 CF 存储的偏好）。</li>
+    <li id="fET0kBoL">预算过期 24 小时，过期后先返回旧数据并后台刷新（我的调用）。</li>
+    <li id="ivlkx9r2">Worker 用只限宿主仓库 <code>actions:write</code> 的细粒度 token 触发 workflow（我的调用）。</li>
+    <li id="f1CjmGV_">响应只返回原始每日点，不预制 peak、end 等汇总字段（我的调用）。</li>
+    <li id="tbqPCCuD">公开实例不提供 SLA，额度耗尽是预期内的降级（我的调用）。</li>
+    <li id="mbNFPK-u">核心包发布到 npm，包名和 scope 实现时定。GHFS 可先用 git 依赖接入，发布后切 npm（我的调用）。</li>
+    <li id="OcfjupsF">宿主仓库必须是公开仓库（我的调用）。</li>
+    <li id="f3PhKE0E">本轮实现只交付代码、Workflow 和 Worker 模板并做本地验证，不实际部署上线（你）。</li>
+  </ul>
+  <h2 id="NS9GQvBt">留给实现者</h2>
+  <ul id="5sY4BfCy">
+    <li id="FcHphlSB">核心包的包名、导出结构、类型声明和构建方式，以及如何复用现有 <code>lib/series.mjs</code>、<code>server.mjs</code> 的取数代码。</li>
+    <li id="ybZU6P3x">数据分支的目录布局、并发提交的处理方式（例如失败重试或按 repo 分分支）、历史膨胀后的清理。</li>
+    <li id="slOTmLcF">Trigger 去重的具体做法，在免费能力内实现，例如 Actions concurrency 组和 Worker 侧的短时节流。</li>
+    <li id="eCLMWIWw">Worker 如何读取 raw 文件、过滤参数、设置缓存头和 CORS。</li>
+    <li id="8-5UO62Z">Workflow 文件、共享错误类型、生成时间戳和旧数据保留逻辑。</li>
+    <li id="O9H0dmdK">本机 <code>server.mjs</code> 改为使用核心包，并保持同一套 <code>/v1/...</code> 契约。</li>
+    <li id="pPHdIqSC">公开站点从现有 <code>/api/...</code> 切到 <code>/v1/...</code>，处理 202 和错误提示。</li>
+    <li id="e5ye1E9m">GHFS 侧的接入实现是另一项工作，本设计只约定核心包要提供的能力。</li>
+  </ul>
+  <h2 id="yVlAXrRD">风险与限制</h2>
+  <ul id="u1Q6Wx9A">
+    <li id="R8WOeWTT">公共实例是 best-effort。Worker 每日请求额度或 GitHub 抓取配额耗尽时会限流、排队或返回错误。</li>
+    <li id="tAaj7Fgg">第一次查询一个新 repo 不能同步返回，要等一次 Actions 运行。大仓库抓取要翻很多页，受 GitHub 配额和现有 400 页上限影响。</li>
+    <li id="w3_uK9c-">Worker 每次请求从 raw 地址读取 JSON，依赖 GitHub raw 可用性，大文件解析可能碰到免费 Worker 的 CPU 限制。GHFS 这类只看最近窗口的调用方用 <code>from</code> 和 <code>to</code> 控制体积。</li>
+    <li id="uwuf5pBp">Git 数据分支会随提交历史变大，并发提交可能冲突，需要实现时处理。</li>
+    <li id="AHOrlDQv">存量是近似值，reopen 中间状态无法还原。</li>
+    <li id="jPPHLgAc">公共实例的匿名抓取触发可能被滥用，需要去重和限流，免费额度内无法保证完全挡住。</li>
+  </ul>
+  <h2 id="sAm20kCx">用过的文档</h2>
+  <p id="k4VBIRBr">本次讨论都在 <code>document/query-api</code>（<code>.artideck/artifacts/document/query-api/doc.xml</code>）。几轮讨论确定了数据面、API 形态、零成本约束、按需抓取和三种交付形态。</p>
+  <p id="J9ZED7NF">确认这份设计：<ask id="approve-5"><option value="approve">approve</option><option value="revise">revise</option></ask></p>
+</doc>
+
