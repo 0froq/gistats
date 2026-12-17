@@ -1,0 +1,132 @@
+{
+  "site": {
+    "skip": "Skip to content",
+    "noticeLabel": "Site notice",
+    "wip": "Work in progress. Most components are still AI drafts awaiting manual design review.",
+    "noticeAction": "Explore the drafts",
+    "foot": {
+      "about": "About",
+      "aboutText": "Small controls, shared behavior, one visual language. Set in {instrument} and {geist}.",
+      "site": "Site",
+      "elsewhere": "Elsewhere",
+      "prefs": "Preferences",
+      "license": "License"
+    }
+  },
+  "theme": {
+    "label": "Color theme",
+    "dark": "Dark",
+    "light": "Light"
+  },
+  "nav": {
+    "docs": "Docs",
+    "components": "Components",
+    "changelog": "Changelog",
+    "github": "GitHub",
+    "language": "Language",
+    "section": "Section navigation",
+    "close": "Close navigation"
+  },
+  "hero": {
+    "tagline": "An interface library, in progress.",
+    "lede": "Small controls, shared behavior, one visual language. Built for froq’s projects, with the details still open to refinement.",
+    "cta": "Read the docs",
+    "browse": "Explore components",
+    "specimen": "Interactive specimen",
+    "tone": "Tone",
+    "quiet": "Quiet",
+    "clear": "Clear",
+    "loud": "Loud",
+    "switchLabel": "Preview switch",
+    "switchBefore": "A little interaction,",
+    "on": "on",
+    "off": "off",
+    "selected": "Selected",
+    "index": "Inside the library",
+    "indexDescription": "Browse by concept. Try the controls, inspect their APIs, and make them your own.",
+    "contract": "Under the surface",
+    "contractDescription": "Framework-free logic in core. Unstyled behavior in vue. Components sharing twelve tokens.",
+    "contractLink": "Read the token contract"
+  },
+  "docs": {
+    "label": "Docs",
+    "prev": "Previous",
+    "next": "Next",
+    "groups": {
+      "start": "Start",
+      "contract": "Contract"
+    }
+  },
+  "changelog": {
+    "label": "Changelog",
+    "title": "Changelog",
+    "lede": "What changed in the library.",
+    "count": "{n} releases",
+    "latest": "latest"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "back": "Back to home"
+  },
+  "components": {
+    "title": "Components",
+    "statusGate": "Each component has a design status: AI draft, reviewed, or stable.",
+    "status": {
+      "ai-draft": "AI Draft · Unreviewed",
+      "reviewed": "Reviewed",
+      "stable": "Stable"
+    },
+    "statusDescription": {
+      "ai-draft": "AI-generated draft. Not yet manually designed or approved by the maintainer.",
+      "reviewed": "Checked against the library surface language. Not yet marked stable.",
+      "stable": "Accepted as the library default."
+    },
+    "lede": "A folder is a concept page. Each component in it has its own page.",
+    "concepts": "{n} concepts",
+    "conceptNames": {
+      "button": "Button",
+      "checkbox": "Checkbox",
+      "code": "Code",
+      "date": "Date",
+      "devtools": "Devtools",
+      "disclosure": "Disclosure",
+      "display": "Display",
+      "feedback": "Feedback",
+      "field": "Field",
+      "navigation": "Navigation",
+      "overlay": "Overlay",
+      "paper": "Paper",
+      "prose": "Prose",
+      "radio": "Radio",
+      "select": "Select",
+      "toggle": "Toggle"
+    },
+    "count": "{n} components",
+    "noDemo": "No demo file yet.",
+    "details": "Details",
+    "demo": "Demo",
+    "usage": "Usage",
+    "api": "API",
+    "props": "Props",
+    "model": "v-model",
+    "slots": "Slots",
+    "events": "Events",
+    "required": "Required.",
+    "default": "Default",
+    "sections": {
+      "form": "Form",
+      "select": "Select",
+      "date": "Date",
+      "overlay": "Overlay",
+      "navigation": "Navigation",
+      "display": "Display",
+      "feedback": "Feedback",
+      "utilities": "Utilities"
+    },
+    "internal": {
+      "badge": "Internal",
+      "separator": ", ",
+      "note": "You usually don't use this one directly. It is an internal implementation, used inside {components}."
+    }
+  }
+}
