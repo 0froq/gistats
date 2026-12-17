@@ -47,10 +47,51 @@ function errorStatus(code) {
   return 422;
 }
 
+function pruneExpired(map, nowMs, isExpired, maxSize = 1000) {
+  for (const [key, value] of map) {
+    if (isExpired(value, nowMs)) map.delete(key);
+  }
+  while (map.size > maxSize) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
 export function createWorkerHandler(options = {}) {
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const now = options.now ?? (() => new Date());
   const dispatchThrottle = new Map();
+  const ipWindows = new Map();
+
+  function checkRateLimit(env, request) {
+    const max = Number(env.IP_RATE_LIMIT_MAX ?? 60);
+    const windowMs = Number(env.IP_RATE_LIMIT_WINDOW_MS ?? 60000);
+    if (!Number.isFinite(max) || max <= 0 || !Number.isFinite(windowMs) || windowMs <= 0) {
+      return { ok: true };
+    }
+    const header = request.headers.get("cf-connecting-ip") ||
+      request.headers.get("x-forwarded-for") ||
+      "unknown";
+    const ip = header.split(",")[0].trim() || "unknown";
+    const nowMs = now().getTime();
+    if (ipWindows.size > 1000) {
+      pruneExpired(ipWindows, nowMs, (entry, at) => at >= entry.resetAt, 5000);
+    }
+    let entry = ipWindows.get(ip);
+    if (!entry || nowMs >= entry.resetAt) {
+      entry = { count: 0, resetAt: nowMs + windowMs };
+      ipWindows.set(ip, entry);
+    }
+    entry.count += 1;
+    if (entry.count > max) {
+      return {
+        ok: false,
+        retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - nowMs) / 1000)),
+      };
+    }
+    return { ok: true };
+  }
 
   async function readRaw(env, relativePath) {
     const base = String(env.DATA_BASE_URL || "").replace(/\/+$/, "");
@@ -59,9 +100,17 @@ export function createWorkerHandler(options = {}) {
       error.code = "CONFIG_ERROR";
       throw error;
     }
-    const res = await fetchImpl(`${base}/${relativePath}`, {
-      headers: { "user-agent": "gistats-worker" },
-    });
+    const res = await (async () => {
+      try {
+        return await fetchImpl(`${base}/${relativePath}`, {
+          headers: { "user-agent": "gistats-worker" },
+        });
+      } catch (cause) {
+        const error = new Error(`Data fetch failed: ${cause?.message || cause}`);
+        error.code = "DATA_UNAVAILABLE";
+        throw error;
+      }
+    })();
     if (res.status === 404) return null;
     if (!res.ok) {
       const error = new Error(`Data fetch failed (${res.status})`);
@@ -94,19 +143,29 @@ export function createWorkerHandler(options = {}) {
     }
     const workflow = env.FETCH_WORKFLOW || "fetch-repo.yml";
     const url = `https://api.github.com/repos/${env.GITHUB_REPO}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`;
-    const res = await fetchImpl(url, {
-      method: "POST",
-      headers: {
-        Accept: "application/vnd.github+json",
-        "User-Agent": "gistats-worker",
-        Authorization: `Bearer ${env.GITHUB_TOKEN}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        ref: env.GITHUB_REF || "main",
-        inputs: { repo: fullRepo },
-      }),
-    });
+    let res;
+    try {
+      res = await fetchImpl(url, {
+        method: "POST",
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": "gistats-worker",
+          Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          ref: env.GITHUB_REF || "main",
+          inputs: { repo: fullRepo },
+        }),
+      });
+    } catch (cause) {
+      return {
+        ok: false,
+        status: 503,
+        code: "DISPATCH_FAILED",
+        message: `GitHub workflow dispatch request failed: ${cause?.message || cause}`,
+      };
+    }
     if (!res.ok) {
       const text = typeof res.text === "function" ? await res.text() : "";
       return {
@@ -115,6 +174,9 @@ export function createWorkerHandler(options = {}) {
         code: "DISPATCH_FAILED",
         message: `GitHub workflow dispatch failed (${res.status})${text ? `: ${text.slice(0, 200)}` : ""}`,
       };
+    }
+    if (dispatchThrottle.size >= 1000) {
+      pruneExpired(dispatchThrottle, nowMs, (stamp, at) => at - stamp >= throttleMs, 1000);
     }
     dispatchThrottle.set(fullRepo, nowMs);
     return { ok: true, throttled: false };
@@ -148,6 +210,15 @@ export function createWorkerHandler(options = {}) {
       return pendingResponse(env, fullRepo);
     }
     if (entry.error) {
+      const failedAt = Date.parse(entry.failedAt);
+      const ttlHours = Number(env.ERROR_RETRY_TTL_HOURS ?? 24);
+      const ttlMs = (Number.isFinite(ttlHours) ? ttlHours : 24) * 3600 * 1000;
+      const expired = Number.isNaN(failedAt) || now().getTime() - failedAt > ttlMs;
+      if (expired) {
+        const failure = await dispatchOrFail(env, fullRepo);
+        if (failure) return failure;
+        return pendingResponse(env, fullRepo);
+      }
       const code = entry.error.code || "FETCH_FAILED";
       return errorResponse(
         errorStatus(code),
@@ -202,6 +273,14 @@ export function createWorkerHandler(options = {}) {
     }
 
     try {
+      if (path.startsWith("/v1")) {
+        const limited = checkRateLimit(env, request);
+        if (!limited.ok) {
+          return errorResponse(429, "RATE_LIMITED", "Too many requests", {
+            "retry-after": String(limited.retryAfterSeconds),
+          });
+        }
+      }
       if (path === "/v1/health") {
         return jsonResponse(
           200,

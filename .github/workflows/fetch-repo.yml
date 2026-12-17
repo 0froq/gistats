@@ -11,13 +11,12 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: fetch-repo-data
-  cancel-in-progress: false
-
 jobs:
   fetch:
     runs-on: ubuntu-latest
+    concurrency:
+      group: fetch-repo-${{ github.event.inputs.repo }}
+      cancel-in-progress: false
     env:
       REPO: ${{ inputs.repo }}
     steps:

@@ -78,7 +78,7 @@ Example response:
 - No derived metrics are returned. Callers compute peaks, endpoints, average gaps, or sync intervals themselves.
 - Uncached repos return `202` with `{ status: "pending", retryAfterSeconds }` while the workflow fetch is queued. The Worker returns `429` or `503` with `Retry-After` if dispatch fails.
 - Cached data older than 24 hours returns `200` with `"refreshing": true` while a refresh is queued.
-- Invalid dates or reversed ranges return `400`. Recorded failures return `404` or `422`. Invalid repo paths return `400`.
+- Invalid dates or reversed ranges return `400`. Recorded failures return `404` or `422`. Invalid repo paths return `400`. Rate-limited requests return `429` with `Retry-After`.
 
 ## Worker and self-host template
 
@@ -86,7 +86,7 @@ The hosted Worker lives in `worker/`. It reads per-repo JSON from a raw GitHub U
 
 To self-host an instance in another repository:
 
-1. Copy `worker/`, `lib/`, `scripts/fetch-repo.mjs`, `index.mjs`, `config/seed-repos.json`, and `.github/workflows/fetch-repo.yml`.
+1. Copy `worker/`, `lib/`, `scripts/fetch-repo.mjs`, `index.mjs`, `config/seed-repos.json`, and `.github/workflows/fetch-repo.yml` plus `.github/workflows/squash-data.yml`.
 2. Create a `data` branch for cached JSON and seed list entries.
 3. Set `GISTATS_GITHUB_TOKEN` in Actions secrets with read access to public repositories.
 4. Deploy the Worker with `cf` on Cloudflare and set `DATA_BASE_URL`, `GITHUB_REPO`, `GITHUB_REF`, and a fine-grained `GITHUB_TOKEN` secret with `actions:write` on the host repository only.

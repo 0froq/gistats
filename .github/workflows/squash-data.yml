@@ -1,0 +1,35 @@
+name: Squash data branch
+
+on:
+  schedule:
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  squash:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Squash data branch into one snapshot commit
+        run: |
+          set -euo pipefail
+          if ! git fetch origin data; then
+            echo "No data branch yet"
+            exit 0
+          fi
+          git worktree add --detach "$RUNNER_TEMP/data-branch" origin/data
+          cd "$RUNNER_TEMP/data-branch"
+          old="$(git rev-parse HEAD)"
+          git checkout --orphan data-clean
+          git add -A
+          git config user.name "github-actions[bot]"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "data: squash snapshot"
+          git push --force-with-lease="refs/heads/data:${old}" origin HEAD:data

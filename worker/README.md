@@ -16,6 +16,9 @@ Set these in the Worker environment:
 | `CACHE_TTL_HOURS` | no | Data age before refreshing, default `24` |
 | `RETRY_AFTER_SECONDS` | no | `202` retry hint, default `10` |
 | `TRIGGER_THROTTLE_MS` | no | In-isolate dispatch throttle per repo, default `60000` |
+| `ERROR_RETRY_TTL_HOURS` | no | Hours before an error marker can be retried, default `24` |
+| `IP_RATE_LIMIT_MAX` | no | Requests per IP per window, default `60` |
+| `IP_RATE_LIMIT_WINDOW_MS` | no | Rate limit window, default `60000` |
 
 ## Notes
 

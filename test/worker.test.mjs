@@ -247,3 +247,95 @@ test("upstream data failure returns 502 DATA_UNAVAILABLE", async () => {
   assert.equal(res.status, 502);
   assert.equal((await res.json()).error.code, "DATA_UNAVAILABLE");
 });
+
+test("rate limits requests per IP and stops dispatch floods", async () => {
+  const { fetchImpl, calls } = makeFetch({});
+  const handle = createWorkerHandler({
+    fetchImpl,
+    now: () => new Date("2026-01-03T12:00:00Z"),
+  });
+  const limitedEnv = {
+    ...env,
+    IP_RATE_LIMIT_MAX: "2",
+    IP_RATE_LIMIT_WINDOW_MS: "60000",
+  };
+  const req = (owner, repo, ip) =>
+    request(`/v1/repos/${owner}/${repo}`, {
+      headers: { "cf-connecting-ip": ip },
+    });
+
+  const first = await handle(req("a", "one", "1.2.3.4"), limitedEnv);
+  assert.equal(first.status, 202);
+  const second = await handle(req("a", "two", "1.2.3.4"), limitedEnv);
+  assert.equal(second.status, 202);
+  const third = await handle(req("a", "three", "1.2.3.4"), limitedEnv);
+  assert.equal(third.status, 429);
+  assert.equal(third.headers.get("retry-after"), "60");
+  assert.equal((await third.json()).error.code, "RATE_LIMITED");
+
+  const other = await handle(req("a", "four", "5.6.7.8"), limitedEnv);
+  assert.equal(other.status, 202);
+  const dispatchCalls = calls.filter((call) => call.url.includes("/actions/workflows/"));
+  assert.equal(dispatchCalls.length, 3);
+});
+
+test("expired error markers retry fetch instead of sticking forever", async () => {
+  const oldMarker = new Response(
+    JSON.stringify({
+      repo: "acme/missing",
+      error: { code: "REPO_NOT_FOUND", message: "Repository not found." },
+      failedAt: "2026-01-01T00:00:00Z",
+    }),
+    { status: 200 },
+  );
+  const { fetchImpl, calls } = makeFetch({
+    raw: { "repos/acme__missing.json": () => oldMarker },
+  });
+  const handle = createWorkerHandler({
+    fetchImpl,
+    now: () => new Date("2026-01-03T12:00:00Z"),
+  });
+  const res = await handle(request("/v1/repos/acme/missing"), env);
+  assert.equal(res.status, 202);
+  assert.equal((await res.json()).status, "pending");
+  const dispatchCalls = calls.filter((call) => call.url.includes("/actions/workflows/"));
+  assert.equal(dispatchCalls.length, 1);
+});
+
+test("network failures keep stale data and map dispatch errors to 503", async () => {
+  const staleEnv = env;
+  const staleFetch = async (url) => {
+    if (url.includes("/actions/workflows/")) throw new TypeError("network down");
+    return jsonBody(data);
+  };
+  const staleHandle = createWorkerHandler({
+    fetchImpl: staleFetch,
+    now: () => new Date("2026-01-05T00:00:00Z"),
+  });
+  const staleRes = await staleHandle(request("/v1/repos/acme/app/timeline"), staleEnv);
+  assert.equal(staleRes.status, 200);
+  const staleBody = await staleRes.json();
+  assert.equal(staleBody.repo, "acme/app");
+  assert.equal(staleBody.refreshing, undefined);
+
+  const missingHandle = createWorkerHandler({
+    fetchImpl: async (url) => {
+      if (url.includes("/actions/workflows/")) throw new TypeError("network down");
+      return new Response("missing", { status: 404 });
+    },
+    now: () => new Date("2026-01-03T12:00:00Z"),
+  });
+  const missingRes = await missingHandle(request("/v1/repos/acme/app"), env);
+  assert.equal(missingRes.status, 503);
+  assert.equal(missingRes.headers.get("retry-after"), "60");
+  assert.equal((await missingRes.json()).error.code, "DISPATCH_FAILED");
+
+  const rawFailHandle = createWorkerHandler({
+    fetchImpl: async () => {
+      throw new TypeError("network down");
+    },
+  });
+  const rawFailRes = await rawFailHandle(request("/v1/repos/acme/app"), env);
+  assert.equal(rawFailRes.status, 502);
+  assert.equal((await rawFailRes.json()).error.code, "DATA_UNAVAILABLE");
+});
