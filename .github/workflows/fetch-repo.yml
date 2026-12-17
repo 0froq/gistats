@@ -1,0 +1,76 @@
+name: Fetch repo data
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: "owner/repo to fetch"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fetch-repo-data
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    env:
+      REPO: ${{ inputs.repo }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Prepare data branch
+        run: |
+          set -euo pipefail
+          git fetch origin data || true
+          if git show-ref --verify --quiet refs/remotes/origin/data; then
+            git worktree add "$RUNNER_TEMP/data-branch" origin/data
+          else
+            git worktree add --detach "$RUNNER_TEMP/data-branch"
+            git -C "$RUNNER_TEMP/data-branch" switch --orphan data
+            git -C "$RUNNER_TEMP/data-branch" rm -rf . >/dev/null 2>&1 || true
+          fi
+
+      - name: Fetch repo
+        env:
+          # A token that can read public repositories is recommended.
+          # The default GITHUB_TOKEN may be scoped to this repository only.
+          GITHUB_TOKEN: ${{ secrets.GISTATS_GITHUB_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/fetch-repo.mjs "$REPO" \
+            --data-root "$RUNNER_TEMP/data-branch/v1" \
+            --seed-file config/seed-repos.json \
+            --token "$GITHUB_TOKEN"
+
+      - name: Commit data
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/data-branch"
+          git config user.name "github-actions[bot]"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p v1/repos
+          touch v1/repos/.gitkeep
+          git add v1
+          if git diff --cached --quiet; then
+            echo "No data changes"
+            exit 0
+          fi
+          git commit -m "data: update ${REPO}"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:data; then
+              exit 0
+            fi
+            git pull --rebase origin data || true
+            sleep 3
+          done
+          echo "Failed to push data branch" >&2
+          exit 1
