@@ -6,19 +6,19 @@ Thin query layer for the gistats API. It reads cached repo JSON from raw GitHub 
 
 Set these in the Worker environment:
 
-| Name | Required | Meaning |
-| --- | --- | --- |
-| `DATA_BASE_URL` | yes | Base URL of the data branch `v1` directory, for example `https://raw.githubusercontent.com/<owner>/<repo>/data/v1` |
-| `GITHUB_REPO` | yes | Host repository in `owner/repo` form |
-| `GITHUB_TOKEN` | yes | Secret fine-grained token with `actions:write` on the host repository only |
-| `GITHUB_REF` | no | Branch or ref to run the workflow from, default `main` |
-| `FETCH_WORKFLOW` | no | Workflow file name, default `fetch-repo.yml` |
-| `CACHE_TTL_HOURS` | no | Data age before refreshing, default `24` |
-| `RETRY_AFTER_SECONDS` | no | `202` retry hint, default `10` |
-| `TRIGGER_THROTTLE_MS` | no | In-isolate dispatch throttle per repo, default `60000` |
-| `ERROR_RETRY_TTL_HOURS` | no | Hours before an error marker can be retried, default `24` |
-| `IP_RATE_LIMIT_MAX` | no | Requests per IP per window, default `60` |
-| `IP_RATE_LIMIT_WINDOW_MS` | no | Rate limit window, default `60000` |
+| Name                      | Required | Meaning                                                                                                            |
+| ------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
+| `DATA_BASE_URL`           | yes      | Base URL of the data branch `v1` directory, for example `https://raw.githubusercontent.com/<owner>/<repo>/data/v1` |
+| `GITHUB_REPO`             | yes      | Host repository in `owner/repo` form                                                                               |
+| `GITHUB_TOKEN`            | yes      | Secret fine-grained token with `actions:write` on the host repository only                                         |
+| `GITHUB_REF`              | no       | Branch or ref to run the workflow from, default `main`                                                             |
+| `FETCH_WORKFLOW`          | no       | Workflow file name, default `fetch-repo.yml`                                                                       |
+| `CACHE_TTL_HOURS`         | no       | Data age before refreshing, default `24`                                                                           |
+| `RETRY_AFTER_SECONDS`     | no       | `202` retry hint, default `10`                                                                                     |
+| `TRIGGER_THROTTLE_MS`     | no       | In-isolate dispatch throttle per repo, default `60000`                                                             |
+| `ERROR_RETRY_TTL_HOURS`   | no       | Hours before an error marker can be retried, default `24`                                                          |
+| `IP_RATE_LIMIT_MAX`       | no       | Requests per IP per window, default `60`                                                                           |
+| `IP_RATE_LIMIT_WINDOW_MS` | no       | Rate limit window, default `60000`                                                                                 |
 
 ## Notes
 

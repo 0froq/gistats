@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       repo:
-        description: "owner/repo to fetch"
+        description: 'owner/repo to fetch'
         required: true
         type: string
 

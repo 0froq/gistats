@@ -4,38 +4,48 @@ GitHub issue and PR history as daily time series. One data model and API contrac
 
 - **Core package:** fetch and aggregate any public repo with the caller's own GitHub token.
 - **Public API and site:** a best-effort hosted instance with no API keys and open CORS.
-- **Self-host template:** a Worker and GitHub Actions workflow for teams that want their own instance and quota.
+- **Self-host template:** a Void app and GitHub Actions workflow for teams that want their own instance and quota.
 
-The repo argument is a URL parameter. Any public repository can be queried.
+The site is a Vue 3 + Vite SPA built with `@froq/ui` (`vendor/ui`) and deployed with Void. The repo argument is a URL parameter. Any public repository can be queried.
 
 ## Local development
 
 ```bash
-npm start
-# http://127.0.0.1:8787
+pnpm install
+pnpm dev
+# http://localhost:5173
 ```
 
-The local server exposes the same `/v1` routes as the Worker. Existing files under `data/cache/` are converted on the fly. Uncached repos are fetched synchronously during local development when `GITHUB_TOKEN` or `GH_TOKEN` is set.
+`pnpm dev` starts the local API on port 8787 and the Vite dev server on 5173. `/v1` requests are proxied to the local API. Existing files under `data/cache/` are converted on the fly. Uncached repos are fetched synchronously during local development when `GITHUB_TOKEN` or `GH_TOKEN` is set.
 
 ```bash
-npm test
+pnpm test
+pnpm check
+pnpm build
 ```
+
+## Stack
+
+- **Frontend:** Vue 3 SPA, Vite, TypeScript, `@froq/ui` tokens and components, Geist and Instrument Serif fonts.
+- **Server:** Void app route `routes/v1/[...path].ts` on Cloudflare Workers. `env.ts` declares the typed env surface.
+- **Toolchain:** pnpm, vite-plus (`vp lint`, `vp fmt`, `vp build`), oxlint-flat-config, vue-tsc.
+- **Core package:** `index.mjs` and `lib/*.mjs` export `fetchRepoDaily`, `sliceTimeline`, and helpers for GHFS and other local consumers.
 
 ## Core package
 
 ```js
-import { fetchRepoDaily, sliceTimeline } from "gistats";
+import { fetchRepoDaily, sliceTimeline } from 'gistats'
 
 const daily = await fetchRepoDaily({
-  owner: "vuejs",
-  repo: "language-tools",
+  owner: 'vuejs',
+  repo: 'language-tools',
   token: process.env.GITHUB_TOKEN,
-});
+})
 
 const timeline = sliceTimeline(daily, {
-  from: "2026-01-01",
-  to: "2026-01-31",
-});
+  from: '2026-01-01',
+  to: '2026-01-31',
+})
 ```
 
 `fetchRepoDaily` follows GitHub REST pagination up to 400 pages and maps `403`/`429` to `RATE_LIMIT` and `404` to `NOT_FOUND`. `sliceTimeline` validates and clamps date ranges.
@@ -46,11 +56,11 @@ GHFS is expected to use this package with each user's local GitHub token to comp
 
 Base path `/v1`. Responses use JSON and `Access-Control-Allow-Origin: *`.
 
-| Route | Description |
-| --- | --- |
-| `GET /v1/health` | `{ ok, generatedAt }` |
-| `GET /v1/repos` | Prewarmed or seed repo summaries |
-| `GET /v1/repos/:owner/:repo` | Repo metadata and counts |
+| Route                                           | Description                                                 |
+| ----------------------------------------------- | ----------------------------------------------------------- |
+| `GET /v1/health`                                | `{ ok, generatedAt }`                                       |
+| `GET /v1/repos`                                 | Prewarmed or seed repo summaries                            |
+| `GET /v1/repos/:owner/:repo`                    | Repo metadata and counts                                    |
 | `GET /v1/repos/:owner/:repo/timeline?from=&to=` | Daily `open`, `created`, `closed` arrays for issues and PRs |
 
 Example response:
@@ -80,16 +90,29 @@ Example response:
 - Cached data older than 24 hours returns `200` with `"refreshing": true` while a refresh is queued.
 - Invalid dates or reversed ranges return `400`. Recorded failures return `404` or `422`. Invalid repo paths return `400`. Rate-limited requests return `429` with `Retry-After`.
 
-## Worker and self-host template
+## Deploy
 
-The hosted Worker lives in `worker/`. It reads per-repo JSON from a raw GitHub URL and dispatches `.github/workflows/fetch-repo.yml` on misses or stale data. Environment bindings are documented in `worker/README.md`.
+```bash
+pnpm deploy
+```
 
-To self-host an instance in another repository:
+This runs `void deploy --platform cloudflare` using `void.config.ts`. Server values declared in `env.ts` are Cloudflare secrets, not plain `vars`:
 
-1. Copy `worker/`, `lib/`, `scripts/fetch-repo.mjs`, `index.mjs`, `config/seed-repos.json`, and `.github/workflows/fetch-repo.yml` plus `.github/workflows/squash-data.yml`.
+- `DATA_BASE_URL`, base URL of the data branch `v1` directory.
+- `GITHUB_REPO`, host repository in `owner/repo` form.
+- `GITHUB_TOKEN`, fine-grained token with `actions:write` on the host repository only.
+- Optional: `GITHUB_REF`, `FETCH_WORKFLOW`, `CACHE_TTL_HOURS`, `ERROR_RETRY_TTL_HOURS`, `IP_RATE_LIMIT_MAX`, `IP_RATE_LIMIT_WINDOW_MS`, `RETRY_AFTER_SECONDS`, `TRIGGER_THROTTLE_MS`.
+
+Local values live in `.env` for development and are not uploaded by deploy. Put `LOCAL_API_ORIGIN` in the dev shell only if you need to proxy `/v1` to a non-default local API port.
+
+## Self-host template
+
+The repo itself is the template. To self-host an instance in another repository:
+
+1. Copy the Void app (`src/`, `routes/`, `env.ts`, `void.config.ts`, `vite.config.ts`), `lib/`, `scripts/fetch-repo.mjs`, `index.mjs`, `config/seed-repos.json`, and `.github/workflows/fetch-repo.yml` plus `.github/workflows/squash-data.yml`.
 2. Create a `data` branch for cached JSON and seed list entries.
 3. Set `GISTATS_GITHUB_TOKEN` in Actions secrets with read access to public repositories.
-4. Deploy the Worker with `cf` on Cloudflare and set `DATA_BASE_URL`, `GITHUB_REPO`, `GITHUB_REF`, and a fine-grained `GITHUB_TOKEN` secret with `actions:write` on the host repository only.
+4. Deploy with `void deploy --platform cloudflare` and set the secret values from `env.ts`.
 
 No Cloudflare D1, KV, or R2 storage is used. Each repository owns its own data branch, token, and quota.
 

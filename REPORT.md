@@ -10,11 +10,11 @@
 
 ## 截图（已打开核对）
 
-| 文件 | 内容 |
-|------|------|
-| `out/web/01-language-tools-issues.png` | 默认仓 issues：大号 0，峰值 363 · 7 May 2024 |
-| `out/web/02-language-tools-prs.png` | 同仓 PRs：大号 5，峰值 50 · 26 Nov 2026 |
-| `out/web/03-rfcs-issues.png` | 换仓 vuejs/rfcs issues：大号 30，峰值 56 · 8 Aug 2023 |
+| 文件                                   | 内容                                                  |
+| -------------------------------------- | ----------------------------------------------------- |
+| `out/web/01-language-tools-issues.png` | 默认仓 issues：大号 0，峰值 363 · 7 May 2024          |
+| `out/web/02-language-tools-prs.png`    | 同仓 PRs：大号 5，峰值 50 · 26 Nov 2026               |
+| `out/web/03-rfcs-issues.png`           | 换仓 vuejs/rfcs issues：大号 30，峰值 56 · 8 Aug 2023 |
 
 非空白、无报错；仓库名与数字一致。
 

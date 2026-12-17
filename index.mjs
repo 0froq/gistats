@@ -1,9 +1,4 @@
-export {
-  dayKey,
-  buildSeries,
-  summarize,
-  cacheKey,
-} from "./lib/series.mjs";
+export { dayKey, buildSeries, summarize, cacheKey } from './lib/series.mjs'
 
 export {
   isValidDay,
@@ -12,6 +7,6 @@ export {
   sliceTimeline,
   repoMetadata,
   buildIndexEntry,
-} from "./lib/core.mjs";
+} from './lib/core.mjs'
 
-export { fetchIssues, fetchRepoDaily } from "./lib/github.mjs";
+export { fetchIssues, fetchRepoDaily } from './lib/github.mjs'

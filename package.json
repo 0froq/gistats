@@ -1,26 +1,57 @@
 {
   "name": "gistats",
   "version": "0.1.0",
-  "type": "module",
   "description": "GitHub issue and PR timeline API and embeddable core",
-  "main": "./index.mjs",
-  "exports": {
-    ".": "./index.mjs",
-    "./series": "./lib/series.mjs"
-  },
   "files": [
     "index.mjs",
     "lib",
     "worker",
     "scripts",
     "config",
-    "public",
-    "server.mjs",
     "README.md"
   ],
+  "type": "module",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./series": "./lib/series.mjs"
+  },
   "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "vp dev",
+    "build": "vp build",
+    "preview": "vp preview",
+    "deploy": "void deploy --platform cloudflare",
+    "lint": "vp lint",
+    "lint:fix": "vp lint --fix",
+    "fmt": "vp fmt",
+    "fmt:check": "vp fmt --check",
+    "typecheck": "vue-tsc --noEmit && tsc --noEmit -p tsconfig.server.json",
+    "check": "vp run lint && vp run fmt:check && vp run typecheck",
+    "test": "node --test",
     "start": "node server.mjs",
     "start:fixed": "END_DATE=2026-12-16 node server.mjs",
-    "test": "node --test"
-  }
+    "fetch:repo": "node scripts/fetch-repo.mjs",
+    "prepare": "void prepare"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "catalog:prod",
+    "@fontsource-variable/geist-mono": "catalog:prod",
+    "@fontsource/instrument-serif": "catalog:prod",
+    "@froq/ui": "file:vendor/ui",
+    "vue": "catalog:prod"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:dev",
+    "@vitejs/plugin-vue": "catalog:dev",
+    "oxlint-flat-config": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vite-plus": "catalog:dev",
+    "void": "catalog:dev",
+    "vue-tsc": "catalog:dev"
+  },
+  "engines": {
+    "node": "^24.21.0 || >=26.0.0"
+  },
+  "packageManager": "pnpm@12.11.2"
 }

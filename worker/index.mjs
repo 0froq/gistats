@@ -1,9 +1,9 @@
-import { createWorkerHandler } from "./handler.mjs";
+import { createWorkerHandler } from './handler.mjs'
 
-const handler = createWorkerHandler();
+const handler = createWorkerHandler()
 
 export default {
   fetch(request, env) {
-    return handler(request, env);
+    return handler(request, env)
   },
-};
+}

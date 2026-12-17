@@ -1,0 +1,368 @@
+<script setup lang="ts">
+import { Alert, Badge, Button, Card, EmptyState, Spinner, TextInput, ToggleButton } from '@froq/ui'
+import { computed, onMounted, ref, shallowRef } from 'vue'
+import StockChart from './components/StockChart.vue'
+import { ApiError, buildPayload, fetchRepos, fetchTimeline } from './lib/api'
+import { formatDay } from './lib/format'
+import type { MetricMode, RepoListResponse, RepoPayload, RepoSummary, Series } from './types'
+
+interface StatusMessage {
+  kind: 'pending' | 'error'
+  title: string
+  message: string
+}
+
+const DEFAULT_REPO = 'vuejs/language-tools'
+const query = new URLSearchParams(window.location.search)
+const initialRepo = query.get('repo')?.trim() || DEFAULT_REPO
+const initialMode: MetricMode = query.get('mode') === 'prs' ? 'prs' : 'issues'
+
+const repoInput = ref(initialRepo)
+const currentRepo = ref(initialRepo)
+const mode = ref<MetricMode>(initialMode)
+const payload = shallowRef<RepoPayload | null>(null)
+const repos = shallowRef<RepoSummary[]>([])
+const loading = ref(false)
+const status = shallowRef<StatusMessage | null>(null)
+
+let controller: AbortController | null = null
+let activeRequest = 0
+
+const currentSeries = computed<Series | null>(() => {
+  if (!payload.value) return null
+  return mode.value === 'prs' ? payload.value.prs : payload.value.issues
+})
+
+const modeConfig = computed(() => {
+  if (mode.value === 'prs') {
+    return {
+      heroLabel: 'open PRs',
+      tone: 'prs' as const,
+      chartLabel: 'Open pull requests over time',
+    }
+  }
+  return {
+    heroLabel: 'open issues',
+    tone: 'issues' as const,
+    chartLabel: 'Open issues over time',
+  }
+})
+
+const heroNumber = computed(() => {
+  if (!payload.value) return '—'
+  return String(currentSeries.value?.end?.v ?? '—')
+})
+
+const repoMeta = computed(() => {
+  if (!payload.value) {
+    return loading.value
+      ? 'Loading repository history.'
+      : 'Enter a public repository to inspect its history.'
+  }
+  const counts = payload.value.counts
+  return `${payload.value.endDate} · ${counts.issues.toLocaleString()} issues · ${counts.prs.toLocaleString()} PRs · generated ${formatDay(payload.value.generatedAt)}`
+})
+
+const peakText = computed(() => {
+  const peak = currentSeries.value?.peak
+  return peak ? `${peak.v} · ${formatDay(peak.d)}` : '—'
+})
+
+const nowText = computed(() => {
+  const end = currentSeries.value?.end
+  return end ? `${end.v} · ${formatDay(end.d)}` : '—'
+})
+
+const sourceText = computed(() => (payload.value?.refreshing ? 'refreshing' : 'api'))
+
+function syncUrl(): void {
+  const url = new URL(window.location.href)
+  url.searchParams.set('repo', currentRepo.value)
+  url.searchParams.set('mode', mode.value)
+  window.history.replaceState(null, '', url)
+}
+
+function selectMode(next: MetricMode): void {
+  mode.value = next
+  syncUrl()
+}
+
+function handleModeToggle(next: MetricMode, active: boolean): void {
+  if (active) selectMode(next)
+}
+
+function selectRepo(repo: string): void {
+  void loadRepo(repo)
+}
+
+function handlePick(repo: string, active: boolean): void {
+  if (active) selectRepo(repo)
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError'
+}
+
+async function loadPicks(): Promise<void> {
+  try {
+    const data: RepoListResponse = await fetchRepos()
+    repos.value = data.repos
+  } catch {
+    repos.value = []
+  }
+}
+
+async function loadRepo(value: string): Promise<void> {
+  const repo = value.trim()
+  if (!/^[^/\s]+\/[^/\s]+$/.test(repo)) {
+    status.value = {
+      kind: 'error',
+      title: 'Invalid repository',
+      message: 'Use the owner/repo form, for example vuejs/language-tools.',
+    }
+    return
+  }
+
+  controller?.abort()
+  const requestController = new AbortController()
+  controller = requestController
+  const requestId = ++activeRequest
+  currentRepo.value = repo
+  repoInput.value = repo
+  loading.value = true
+  payload.value = null
+  status.value = null
+  syncUrl()
+
+  try {
+    const data = await fetchTimeline(repo, {
+      signal: requestController.signal,
+      onPending: seconds => {
+        if (requestId !== activeRequest) return
+        status.value = {
+          kind: 'pending',
+          title: 'Fetching repository',
+          message: `${repo} is being indexed from GitHub. Retrying in ${seconds}s.`,
+        }
+      },
+    })
+    if (requestId !== activeRequest) return
+    payload.value = buildPayload(data)
+    status.value = null
+  } catch (error) {
+    if (requestId !== activeRequest || isAbortError(error)) return
+    status.value = {
+      kind: 'error',
+      title: 'Could not load repository',
+      message: error instanceof ApiError || error instanceof Error ? error.message : String(error),
+    }
+  } finally {
+    if (requestId === activeRequest) loading.value = false
+  }
+}
+
+function handleSubmit(): void {
+  void loadRepo(repoInput.value)
+}
+
+onMounted(() => {
+  void loadPicks()
+  void loadRepo(currentRepo.value)
+})
+</script>
+
+<template>
+  <div class="app">
+    <header class="top">
+      <div class="brand">
+        <h1 class="brand-title">
+          gistats<span
+            class="brand-dot"
+            aria-hidden="true"
+            >.</span
+          >
+        </h1>
+        <p class="brand-sub">Issue and pull request history for any public repository.</p>
+      </div>
+
+      <form
+        class="repo-form"
+        @submit.prevent="handleSubmit"
+      >
+        <TextInput
+          v-model="repoInput"
+          class="repo-field"
+          label="Repository"
+          type="search"
+          name="repo"
+          placeholder="Search owner/repo…"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <Button
+          type="submit"
+          :disabled="loading"
+          style="font-size: 0.875rem"
+        >
+          {{ loading ? 'Loading…' : 'Load' }}
+        </Button>
+      </form>
+    </header>
+
+    <section
+      v-if="repos.length"
+      class="picks"
+      aria-label="Cached repositories"
+    >
+      <span class="eyebrow">Cached</span>
+      <div class="pick-list">
+        <ToggleButton
+          v-for="item in repos"
+          :key="item.repo"
+          :model-value="currentRepo === item.repo"
+          tone="accent"
+          style="font-size: 0.78rem"
+          @update:modelValue="active => handlePick(item.repo, active)"
+        >
+          {{ item.repo }}
+        </ToggleButton>
+      </div>
+    </section>
+
+    <Alert
+      v-if="status"
+      :title="status.title"
+      :announcement="status.kind === 'error' ? 'assertive' : 'polite'"
+      dismiss-label="Dismiss message"
+      @dismiss="status = null"
+    >
+      {{ status.message }}
+    </Alert>
+
+    <Card class="panel">
+      <template #header>
+        <div class="panel-head">
+          <div class="repo-heading">
+            <span class="eyebrow">Repository</span>
+            <h2 class="repo-name">
+              {{ payload?.repo ?? currentRepo }}
+            </h2>
+            <p class="repo-meta">
+              {{ repoMeta }}
+            </p>
+          </div>
+          <div
+            class="hero"
+            aria-live="polite"
+          >
+            <span class="hero-label">{{ modeConfig.heroLabel }}</span>
+            <span class="hero-num">{{ heroNumber }}</span>
+          </div>
+        </div>
+      </template>
+
+      <div class="panel-body">
+        <div class="panel-controls">
+          <div
+            class="mode-switch"
+            role="group"
+            aria-label="Metric"
+          >
+            <ToggleButton
+              :model-value="mode === 'issues'"
+              tone="accent"
+              style="font-size: 0.8rem"
+              @update:modelValue="active => handleModeToggle('issues', active)"
+            >
+              Open issues
+            </ToggleButton>
+            <ToggleButton
+              :model-value="mode === 'prs'"
+              tone="accent"
+              style="font-size: 0.8rem"
+              @update:modelValue="active => handleModeToggle('prs', active)"
+            >
+              Open PRs
+            </ToggleButton>
+          </div>
+
+          <div
+            v-if="loading"
+            class="loading-state"
+          >
+            <Spinner
+              label="Loading repository history"
+              style="font-size: 0.9rem"
+            />
+            <span>Loading history</span>
+          </div>
+          <Badge
+            v-else-if="payload?.refreshing"
+            tone="accent"
+          >
+            refreshing
+          </Badge>
+        </div>
+
+        <div
+          v-if="payload && currentSeries?.points.length"
+          class="chart-wrap"
+        >
+          <StockChart
+            :points="currentSeries.points"
+            :peak="currentSeries.peak"
+            :end="currentSeries.end"
+            :tone="modeConfig.tone"
+            :label="`${modeConfig.chartLabel} for ${payload.repo}`"
+          />
+        </div>
+
+        <EmptyState
+          v-else-if="loading"
+          title="Loading history"
+          description="Fetching issue and pull request counts for this repository."
+        >
+          <template #actions>
+            <Spinner
+              label="Loading repository history"
+              style="font-size: 1.1rem"
+            />
+          </template>
+        </EmptyState>
+
+        <EmptyState
+          v-else
+          title="No history yet"
+          :description="
+            payload
+              ? 'This repository has no issues or pull requests recorded yet. Try another public repository.'
+              : 'Search for a public repository to see its issue and pull request timeline.'
+          "
+        />
+      </div>
+
+      <template #footer>
+        <div class="panel-footer">
+          <div class="stats">
+            <div class="stat">
+              <span class="stat-label">Peak</span>
+              <span class="stat-value">{{ peakText }}</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Now</span>
+              <span class="stat-value">{{ nowText }}</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Source</span>
+              <span class="stat-value">{{ sourceText }}</span>
+            </div>
+          </div>
+          <p class="limit">
+            Stock is approximated from created_at and closed_at only. Reopen history is not
+            reconstructed.
+          </p>
+        </div>
+      </template>
+    </Card>
+  </div>
+</template>
