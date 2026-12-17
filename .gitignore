@@ -4,3 +4,4 @@ out/
 data/page-*.json
 data/all.json
 data/series-*.json
+data/v1/
