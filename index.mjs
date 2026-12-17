@@ -13,3 +13,5 @@ export {
   repoMetadata,
   buildIndexEntry,
 } from "./lib/core.mjs";
+
+export { fetchIssues, fetchRepoDaily } from "./lib/github.mjs";
