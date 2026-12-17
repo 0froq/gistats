@@ -168,5 +168,24 @@
   <h2 id="sAm20kCx">用过的文档</h2>
   <p id="k4VBIRBr">本次讨论都在 <code>document/query-api</code>（<code>.artideck/artifacts/document/query-api/doc.xml</code>）。几轮讨论确定了数据面、API 形态、零成本约束、按需抓取和三种交付形态。</p>
   <p id="J9ZED7NF">确认这份设计：<ask id="approve-5"><option value="approve">approve</option><option value="revise">revise</option></ask></p>
+  <h2 id="MA0u8VjA">实现结论</h2>
+  <p id="HYe2zzId"><ref verify="gistats-api" to="u0drcImsfRxPkj5Sz1KMi" /></p>
+  <p id="5R3CAufS">与设计不同的实现选择：</p>
+  <ul id="neLrec7Q">
+    <li id="QTYMnRh9">Worker 的按 IP 限流和触发去重放在 isolate 内存里，没有持久队列，多 isolate 下不是全局严格限额。免费能力内实现，代价是高峰期实际限额会按实例放大。</li>
+    <li id="4iINCdG9">缓存过期且刷新触发失败时仍返回旧数据并省略 <code>refreshing</code>，让 GitHub 短暂不可达不打断已缓存请求。</li>
+    <li id="QmSX5kMl">数据分支新增每周 squash workflow，用 orphan 快照加 force-with-lease，避免历史无限增长且不覆盖并发提交。</li>
+  </ul>
+  <p id="851Kg1W0">设计留给实现者的选择：</p>
+  <ul id="VfEaAGBD">
+    <li id="G-tSmhLv">核心包名使用 <code>gistats</code>，根导出为 <code>index.mjs</code>，测试使用 Node 内置测试运行器。</li>
+    <li id="Ef5e6jFj">数据分支目录为 <code>v1/repos/&lt;owner&gt;__&lt;repo&gt;.json</code> 和 <code>v1/index.json</code>，内部存每日数值数组。</li>
+    <li id="rdstZqGB">Worker 配置通过环境变量，说明在 <code>worker/README.md</code>，部署仍用 <code>cf</code> 且不引入 Cloudflare 存储。</li>
+  </ul>
+  <p id="4ilngYy0">实现中遇到的问题：</p>
+  <ul id="aepf4GYA">
+    <li id="4Tkx-Hfx">分页测试暴露按 <code>items.length</code> 提前结束会漏掉 Link next 页，改为始终按 Link header 续页。</li>
+    <li id="LIacPIW7">Worker 中直接返回异步函数结果没有 <code>await</code> 会让异常逃出外层 try/catch，改为 await 后统一映射错误。</li>
+  </ul>
 </doc>
 
