@@ -2,6 +2,7 @@ const state = {
   mode: "issues",
   payload: null,
   repo: "vuejs/language-tools",
+  loadSeq: 0,
 };
 
 const el = {
@@ -22,11 +23,18 @@ const el = {
   toast: document.getElementById("toast"),
 };
 
+const LIMITATION_TEXT =
+  "Stock is approximated from created_at and closed_at only. Reopen history is not reconstructed.";
+
 function toast(msg) {
   el.toast.hidden = false;
   el.toast.textContent = msg;
   clearTimeout(toast._t);
   toast._t = setTimeout(() => { el.toast.hidden = true; }, 4200);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function fmtDate(isoDay) {
@@ -44,6 +52,19 @@ function niceMax(v) {
   if (v <= 400) return Math.ceil(v / 100) * 100;
   const step = 10 ** Math.floor(Math.log10(v));
   return Math.ceil(v / step) * step;
+}
+
+function seriesFromPoints(points) {
+  if (!points || !points.length) return { points: [], peak: null, end: null };
+  let peak = { v: -1, d: null };
+  for (const point of points) {
+    if (point.v > peak.v) peak = { v: point.v, d: point.d };
+  }
+  return { points, peak, end: points.at(-1) };
+}
+
+function totalCreated(series) {
+  return (series?.created ?? []).reduce((sum, point) => sum + point.v, 0);
 }
 
 function seriesForMode() {
@@ -146,12 +167,33 @@ function render() {
   el.heroLabel.textContent = isPr ? "open PRs" : "open issues";
   el.statPeak.textContent = series?.peak ? `${series.peak.v} · ${fmtDate(series.peak.d)}` : "—";
   el.statNow.textContent = series?.end ? `${series.end.v} · ${fmtDate(series.end.d)}` : "—";
-  el.statSource.textContent = p.source === "cache" ? "local cache" : p.source || "—";
-  el.limitNote.textContent = p.limitation || "";
+  el.statSource.textContent = p.refreshing ? "refreshing" : "api";
+  el.limitNote.textContent = p.limitation || LIMITATION_TEXT;
   renderChart();
 }
 
-async function loadRepo(repo, { refresh = false } = {}) {
+async function fetchTimeline(repo, seq) {
+  const [owner, name] = repo.split("/");
+  const url = `/v1/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/timeline`;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const res = await fetch(url);
+    const data = await res.json();
+    if (res.status === 202) {
+      const seconds = Math.max(1, Number(data.retryAfterSeconds) || 10);
+      toast(`${repo} is being fetched, retrying in ${seconds}s`);
+      await sleep(seconds * 1000);
+      if (seq !== state.loadSeq) return null;
+      continue;
+    }
+    if (!res.ok) {
+      throw new Error(data?.error?.message || data?.error?.code || res.statusText);
+    }
+    return data;
+  }
+  throw new Error("Still fetching, try again later");
+}
+
+async function loadRepo(repo) {
   const id = String(repo || "").trim();
   if (!/^[^/\s]+\/[^/\s]+$/.test(id)) {
     toast("Use owner/repo");
@@ -159,36 +201,55 @@ async function loadRepo(repo, { refresh = false } = {}) {
   }
   state.repo = id;
   el.input.value = id;
+  const seq = ++state.loadSeq;
   el.loadBtn.disabled = true;
   el.loadBtn.textContent = "Loading…";
   document.querySelectorAll(".pick").forEach((n) => n.classList.toggle("active", n.dataset.repo === id));
   try {
-    const q = refresh ? "?refresh=1" : "";
-    const res = await fetch(`/api/repo/${encodeURIComponent(id.split("/")[0])}/${encodeURIComponent(id.split("/")[1])}${q}`);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || res.statusText);
-    state.payload = data;
+    const data = await fetchTimeline(id, seq);
+    if (!data || seq !== state.loadSeq) return;
+    const issues = seriesFromPoints(data.issues?.open);
+    const prs = seriesFromPoints(data.prs?.open);
+    state.payload = {
+      repo: data.repo,
+      endDate: data.to,
+      generatedAt: data.generatedAt,
+      counts: {
+        issues: totalCreated(data.issues),
+        prs: totalCreated(data.prs),
+      },
+      issues,
+      prs,
+      refreshing: !!data.refreshing,
+      limitation: LIMITATION_TEXT,
+    };
     render();
   } catch (e) {
-    toast(e.message || String(e));
+    if (seq === state.loadSeq) toast(e.message || String(e));
   } finally {
-    el.loadBtn.disabled = false;
-    el.loadBtn.textContent = "Load";
+    if (seq === state.loadSeq) {
+      el.loadBtn.disabled = false;
+      el.loadBtn.textContent = "Load";
+    }
   }
 }
 
 async function loadPicks() {
-  const res = await fetch("/api/repos");
-  const data = await res.json();
-  el.pickList.innerHTML = "";
-  for (const r of data.repos || []) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "pick";
-    b.dataset.repo = r.id;
-    b.textContent = `${r.id} · ${r.openIssues} iss / ${r.openPrs} pr`;
-    b.addEventListener("click", () => loadRepo(r.id));
-    el.pickList.appendChild(b);
+  try {
+    const res = await fetch("/v1/repos");
+    const data = await res.json();
+    el.pickList.innerHTML = "";
+    for (const r of data.repos || []) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "pick";
+      b.dataset.repo = r.repo;
+      b.textContent = `${r.repo} · ${r.openIssues} iss / ${r.openPrs} pr`;
+      b.addEventListener("click", () => loadRepo(r.repo));
+      el.pickList.appendChild(b);
+    }
+  } catch (error) {
+    toast(error.message || String(error));
   }
 }
 

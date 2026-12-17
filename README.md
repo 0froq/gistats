@@ -1,45 +1,102 @@
-# Issue / PR stock timeline（本机 web app 原型）
+# gistats
 
-按 froQ 更正：这是一个**可操作的 web app**，选仓库后看 open issues / open PRs 的**存量**历史。不是静态分享图成品。
+GitHub issue and PR history as daily time series. One data model and API contract, delivered in three forms:
 
-未起产品名。未建 GitHub 仓、未部署、未推送。
+- **Core package:** fetch and aggregate any public repo with the caller's own GitHub token.
+- **Public API and site:** a best-effort hosted instance with no API keys and open CORS.
+- **Self-host template:** a Worker and GitHub Actions workflow for teams that want their own instance and quota.
 
-## 打开
+The repo argument is a URL parameter. Any public repository can be queried.
 
-服务应已在跑：
+## Local development
 
 ```bash
-cd /workspace/issue-timeline
-END_DATE=2026-12-16 npm start
-# → http://127.0.0.1:8787
+npm start
+# http://127.0.0.1:8787
 ```
 
-浏览器打开 [http://127.0.0.1:8787](http://127.0.0.1:8787)。输入 `owner/repo` 或点 Cached 胶囊切换。
+The local server exposes the same `/v1` routes as the Worker. Existing files under `data/cache/` are converted on the fly. Uncached repos are fetched synchronously during local development when `GITHUB_TOKEN` or `GH_TOKEN` is set.
 
-Query 方便截图：`?repo=vuejs/rfcs&mode=prs`
+```bash
+npm test
+```
 
-## 功能（已做）
+## Core package
 
-- 选 / 输入仓库
-- 切换 **Open issues** / **Open PRs**（存量曲线）
-- 默认缓存 `vuejs/language-tools`；另缓存 `vuejs/rfcs` 用于换仓验证
-- 本机小服务代理：浏览器只打本机 API；需要拉新仓时由服务端请求 GitHub（可选 `GITHUB_TOKEN`）
-- 底部「More metrics」仅占位，未承诺任何具体统计
-- 页面底部保留 reopen 近似限制说明
+```js
+import { fetchRepoDaily, sliceTimeline } from "gistats";
 
-## 数据限制
+const daily = await fetchRepoDaily({
+  owner: "vuejs",
+  repo: "language-tools",
+  token: process.env.GITHUB_TOKEN,
+});
 
-存量由 `created_at` / `closed_at` 推算。**关闭后又重新打开**的中间状态无法还原。
+const timeline = sliceTimeline(daily, {
+  from: "2026-01-01",
+  to: "2026-01-31",
+});
+```
 
-## 换仓取数
+`fetchRepoDaily` follows GitHub REST pagination up to 400 pages and maps `403`/`429` to `RATE_LIMIT` and `404` to `NOT_FOUND`. `sliceTimeline` validates and clamps date ranges.
 
-1. 已缓存：直接读 `data/cache/<owner>__<repo>.json`
-2. 未缓存：`GET /api/repo/:owner/:repo` 会走 GitHub REST（issues state=all 分页）。未认证约 60 次/小时；本机额度常被打满时请设 `GITHUB_TOKEN`，或用连接器预拉后丢进 cache。
+GHFS is expected to use this package with each user's local GitHub token to compute its own sync cadence from the daily `created` counts.
 
-本轮第二仓 `vuejs/rfcs` 用 cursor-github 连接器预拉，因未认证额度已用尽。
+## API
 
-## 截图
+Base path `/v1`. Responses use JSON and `Access-Control-Allow-Origin: *`.
 
-`out/web/01-language-tools-issues.png`  
-`out/web/02-language-tools-prs.png`  
-`out/web/03-rfcs-issues.png`
+| Route | Description |
+| --- | --- |
+| `GET /v1/health` | `{ ok, generatedAt }` |
+| `GET /v1/repos` | Prewarmed or seed repo summaries |
+| `GET /v1/repos/:owner/:repo` | Repo metadata and counts |
+| `GET /v1/repos/:owner/:repo/timeline?from=&to=` | Daily `open`, `created`, `closed` arrays for issues and PRs |
+
+Example response:
+
+```json
+{
+  "repo": "vuejs/language-tools",
+  "generatedAt": "2026-12-17T03:10:00Z",
+  "from": "2026-09-19",
+  "to": "2026-12-17",
+  "issues": {
+    "open": [{ "d": "2026-09-19", "v": 12 }],
+    "created": [{ "d": "2026-09-19", "v": 1 }],
+    "closed": [{ "d": "2026-09-19", "v": 0 }]
+  },
+  "prs": {
+    "open": [{ "d": "2026-09-19", "v": 4 }],
+    "created": [{ "d": "2026-09-19", "v": 0 }],
+    "closed": [{ "d": "2026-09-19", "v": 1 }]
+  }
+}
+```
+
+- `open` is the end-of-day stock. `created` and `closed` are daily event counts.
+- No derived metrics are returned. Callers compute peaks, endpoints, average gaps, or sync intervals themselves.
+- Uncached repos return `202` with `{ status: "pending", retryAfterSeconds }` while the workflow fetch is queued. The Worker returns `429` or `503` with `Retry-After` if dispatch fails.
+- Cached data older than 24 hours returns `200` with `"refreshing": true` while a refresh is queued.
+- Invalid dates or reversed ranges return `400`. Recorded failures return `404` or `422`. Invalid repo paths return `400`.
+
+## Worker and self-host template
+
+The hosted Worker lives in `worker/`. It reads per-repo JSON from a raw GitHub URL and dispatches `.github/workflows/fetch-repo.yml` on misses or stale data. Environment bindings are documented in `worker/README.md`.
+
+To self-host an instance in another repository:
+
+1. Copy `worker/`, `lib/`, `scripts/fetch-repo.mjs`, `index.mjs`, `config/seed-repos.json`, and `.github/workflows/fetch-repo.yml`.
+2. Create a `data` branch for cached JSON and seed list entries.
+3. Set `GISTATS_GITHUB_TOKEN` in Actions secrets with read access to public repositories.
+4. Deploy the Worker with `cf` on Cloudflare and set `DATA_BASE_URL`, `GITHUB_REPO`, `GITHUB_REF`, and a fine-grained `GITHUB_TOKEN` secret with `actions:write` on the host repository only.
+
+No Cloudflare D1, KV, or R2 storage is used. Each repository owns its own data branch, token, and quota.
+
+## Limits
+
+- Stock is approximated from `created_at` and `closed_at`. Reopen history is not reconstructed.
+- Daily granularity only. Private repos and issue/PR detail lists are not supported.
+- The hosted instance is best-effort. Worker free request quota and GitHub fetch quota can throttle or delay new repos and refreshes. Cached data keeps serving when GitHub quota is exhausted.
+- Large repositories can hit the 400 page fetch cap and are recorded as `REPO_TOO_LARGE`.
+- Only a small prewarmed seed list is indexed in `/v1/repos`. Any other public repo is fetched on demand when requested.
