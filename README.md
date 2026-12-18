@@ -26,7 +26,7 @@ pnpm build
 
 ## Stack
 
-- **Frontend:** Vue 3 SPA, Vite, TypeScript, `@froq/ui` tokens and components in a monochrome terminal dashboard style, Geist Mono font.
+- **Frontend:** Vue 3 SPA, Vite, TypeScript, `@froq/ui` tokens and components, Geist and Instrument Serif fonts.
 - **Server:** Void app route `routes/v1/[...path].ts` on Cloudflare Workers. `env.ts` declares the typed env surface.
 - **Toolchain:** pnpm, vite-plus (`vp lint`, `vp fmt`, `vp build`), oxlint-flat-config, vue-tsc.
 - **Core package:** `index.mjs` and `lib/*.mjs` export `fetchRepoDaily`, `sliceTimeline`, and helpers for GHFS and other local consumers.
