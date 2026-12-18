@@ -26,7 +26,6 @@ interface Dot {
   x: number
   y: number
   size: number
-  opacity: number
 }
 
 const props = defineProps<Props>()
@@ -45,9 +44,6 @@ const hoveredPoint = computed<DailyPoint | null>(() => {
   return props.points[index] ?? null
 })
 
-const columns = 112
-const rows = 34
-
 const geometry = computed(() => {
   const points = props.points
   const first = points[0]
@@ -63,28 +59,6 @@ const geometry = computed(() => {
   const yOf = (value: number) => pad.top + plotHeight - (value / maxValue) * plotHeight
   const baseline = pad.top + plotHeight
 
-  const dots: Dot[] = []
-  const cellHeight = plotHeight / rows
-  for (let column = 0; column < columns; column++) {
-    const ratio = column / (columns - 1)
-    const index = Math.min(points.length - 1, Math.round(ratio * (points.length - 1)))
-    const point = points[index]
-    if (!point) continue
-
-    const x = pad.left + ratio * plotWidth
-    const filled = Math.min(rows, Math.max(0, Math.ceil((point.v / maxValue) * rows)))
-    for (let row = 0; row < filled; row++) {
-      const t = filled <= 1 ? 1 : row / (filled - 1)
-      const isTop = row === filled - 1
-      dots.push({
-        x,
-        y: baseline - (row + 0.5) * cellHeight,
-        size: isTop ? 2.6 : 2,
-        opacity: isTop ? 0.95 : 0.3 + t * 0.4,
-      })
-    }
-  }
-
   const steps = maxValue <= 50 ? 5 : 4
   const ticks = Array.from({ length: steps + 1 }, (_, index) => {
     const value = Math.round((maxValue / steps) * index)
@@ -99,6 +73,65 @@ const geometry = computed(() => {
   for (let year = firstYear; year <= lastYear; year += yearStep) {
     const day = year === firstYear ? first.d : `${year}-01-01`
     years.push({ year, x: xOf(day) })
+  }
+
+  const cellSize = 7
+  const columns = Math.max(1, Math.floor(plotWidth / cellSize))
+  const rows = Math.max(1, Math.floor(plotHeight / cellSize))
+  const cellWidth = plotWidth / columns
+  const cellHeight = plotHeight / rows
+
+  const gridDots: Dot[] = []
+  for (const tick of ticks) {
+    for (let column = 0; column < columns; column += 4) {
+      gridDots.push({
+        x: pad.left + (column + 0.5) * cellWidth,
+        y: tick.y,
+        size: 2.2,
+      })
+    }
+  }
+  for (const year of years) {
+    for (let row = 0; row < rows; row += 3) {
+      gridDots.push({
+        x: year.x,
+        y: baseline - (row + 0.5) * cellHeight,
+        size: 2.2,
+      })
+    }
+  }
+
+  const fillDots: Dot[] = []
+  const lineDots: Dot[] = []
+  let previousRow: number | null = null
+  for (let column = 0; column < columns; column++) {
+    const ratio = (column + 0.5) / columns
+    const index = Math.min(points.length - 1, Math.round(ratio * (points.length - 1)))
+    const point = points[index]
+    if (!point) continue
+
+    const heightRows = (point.v / maxValue) * rows
+    const lineRow = Math.min(rows - 1, Math.max(0, Math.round(heightRows - 0.5)))
+    const x = pad.left + (column + 0.5) * cellWidth
+
+    for (let row = 0; row < lineRow; row++) {
+      fillDots.push({
+        x,
+        y: baseline - (row + 0.5) * cellHeight,
+        size: 3.2,
+      })
+    }
+
+    const fromRow = previousRow == null ? lineRow : Math.min(previousRow, lineRow)
+    const toRow = previousRow == null ? lineRow : Math.max(previousRow, lineRow)
+    for (let row = fromRow; row <= toRow; row++) {
+      lineDots.push({
+        x,
+        y: baseline - (row + 0.5) * cellHeight,
+        size: 3.8,
+      })
+    }
+    previousRow = lineRow
   }
 
   const markerFor = (point: DailyPoint, label: string, preferLeft: boolean): Marker => {
@@ -131,7 +164,7 @@ const geometry = computed(() => {
       )
     : null
 
-  return { dots, ticks, years, markers, hover }
+  return { ticks, years, gridDots, fillDots, lineDots, markers, hover }
 })
 
 function handlePointerMove(event: PointerEvent): void {
@@ -170,18 +203,47 @@ function clearHover(): void {
       @pointermove="handlePointerMove"
       @pointerleave="clearHover"
     >
+      <g class="grid-dots">
+        <rect
+          v-for="(dot, index) in geometry.gridDots"
+          :key="index"
+          :x="dot.x - dot.size / 2"
+          :y="dot.y - dot.size / 2"
+          :width="dot.size"
+          :height="dot.size"
+          class="grid-dot"
+        />
+      </g>
+
+      <g class="fill-dots">
+        <rect
+          v-for="(dot, index) in geometry.fillDots"
+          :key="index"
+          :x="dot.x - dot.size / 2"
+          :y="dot.y - dot.size / 2"
+          :width="dot.size"
+          :height="dot.size"
+          class="fill-dot"
+        />
+      </g>
+
+      <g class="line-dots">
+        <rect
+          v-for="(dot, index) in geometry.lineDots"
+          :key="index"
+          :x="dot.x - dot.size / 2"
+          :y="dot.y - dot.size / 2"
+          :width="dot.size"
+          :height="dot.size"
+          class="line-dot"
+        />
+      </g>
+
       <g>
         <template
           v-for="tick in geometry.ticks"
           :key="tick.value"
         >
-          <line
-            :x1="pad.left"
-            :y1="tick.y"
-            :x2="width - pad.right"
-            :y2="tick.y"
-            class="grid-line"
-          />
           <text
             :x="pad.left - 12"
             :y="tick.y + 4"
@@ -195,13 +257,6 @@ function clearHover(): void {
           v-for="year in geometry.years"
           :key="year.year"
         >
-          <line
-            :x1="year.x"
-            :y1="pad.top"
-            :x2="year.x"
-            :y2="pad.top + plotHeight"
-            class="grid-line grid-line--vertical"
-          />
           <text
             :x="year.x"
             :y="height - 14"
@@ -211,19 +266,6 @@ function clearHover(): void {
             {{ year.year }}
           </text>
         </template>
-      </g>
-
-      <g class="dot-field">
-        <rect
-          v-for="(dot, index) in geometry.dots"
-          :key="index"
-          :x="dot.x - dot.size / 2"
-          :y="dot.y - dot.size / 2"
-          :width="dot.size"
-          :height="dot.size"
-          :opacity="dot.opacity"
-          class="area-dot"
-        />
       </g>
 
       <g
@@ -324,14 +366,19 @@ function clearHover(): void {
   touch-action: none;
 }
 
-.grid-line {
-  stroke: var(--ui-line);
-  stroke-dasharray: 1 5;
-  stroke-width: 1;
+.grid-dot {
+  fill: var(--ui-line-strong);
+  opacity: 0.28;
 }
 
-.grid-line--vertical {
-  opacity: 0.55;
+.fill-dot {
+  fill: var(--chart-accent);
+  opacity: 0.32;
+}
+
+.line-dot {
+  fill: var(--chart-accent);
+  opacity: 0.95;
 }
 
 .axis-text {
@@ -339,10 +386,6 @@ function clearHover(): void {
   font-family: var(--ui-font-meta);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-}
-
-.area-dot {
-  fill: var(--chart-accent);
 }
 
 .marker-line {
