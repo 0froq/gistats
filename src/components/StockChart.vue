@@ -37,7 +37,12 @@ const plotWidth = width - pad.left - pad.right
 const plotHeight = height - pad.top - pad.bottom
 
 const hoverIndex = ref<number | null>(null)
-const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+
+function speckle(column: number, row: number): number {
+  let value = Math.imul(column + 1, 374761393) + Math.imul(row + 1, 668265263)
+  value = Math.imul(value ^ (value >>> 13), 1274126177)
+  return ((value ^ (value >>> 16)) >>> 0) / 4294967296
+}
 
 const hoveredPoint = computed<DailyPoint | null>(() => {
   const index = hoverIndex.value
@@ -104,7 +109,6 @@ const geometry = computed(() => {
 
   const fillDots: Dot[] = []
   const lineDots: Dot[] = []
-  const maxFillDepth = Math.max(8, Math.round(rows * 0.36))
   let previousRow: number | null = null
   for (let column = 0; column < columns; column++) {
     const ratio = (column + 0.5) / columns
@@ -117,11 +121,7 @@ const geometry = computed(() => {
     const x = pad.left + (column + 0.5) * cellWidth
 
     for (let row = 0; row < lineRow; row++) {
-      const depth = lineRow - 1 - row
-      if (depth >= maxFillDepth) continue
-      const density = (1 - depth / maxFillDepth) * 0.62
-      const threshold = ((BAYER_4[(row & 3) * 4 + (column & 3)] ?? 0) + 0.5) / 16
-      if (density > threshold) {
+      if (speckle(column, row) < 0.62) {
         fillDots.push({
           x,
           y: baseline - (row + 0.5) * cellHeight,
@@ -381,7 +381,7 @@ function clearHover(): void {
 
 .fill-dot {
   fill: var(--chart-accent);
-  opacity: 0.42;
+  opacity: 0.48;
 }
 
 .line-dot {
