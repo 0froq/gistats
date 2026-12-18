@@ -20,39 +20,7 @@ function workerEnv(): Record<string, unknown> {
   }
 }
 
-function parseUrl(value: string, base?: string): URL | null {
-  try {
-    return base ? new URL(value, base) : new URL(value)
-  } catch {
-    return null
-  }
-}
-
-function jsonError(status: number, code: string, message: string): Response {
-  return new Response(JSON.stringify({ error: { code, message } }), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8' },
-  })
-}
-
-async function proxyLocal(url: string, method: string, raw: Request): Promise<Response> {
-  const origin = env.LOCAL_API_ORIGIN
-  if (typeof origin !== 'string' || !origin) {
-    return jsonError(500, 'CONFIG_ERROR', 'LOCAL_API_ORIGIN is not configured')
-  }
-  const source = parseUrl(url)
-  if (!source) return jsonError(400, 'INVALID_REQUEST', 'Invalid request URL')
-  const target = parseUrl(`${source.pathname}${source.search}`, origin)
-  if (!target) return jsonError(500, 'CONFIG_ERROR', 'LOCAL_API_ORIGIN is not a valid URL')
-  const headers = new Headers(raw.headers)
-  headers.delete('host')
-  return fetch(new Request(target, { method, headers }))
-}
-
-const run = defineHandler(async c => {
-  if (env.LOCAL_API_ORIGIN) return proxyLocal(c.req.url, c.req.method, c.req.raw)
-  return handle(c.req.raw, workerEnv())
-})
+const run = defineHandler(async c => handle(c.req.raw, workerEnv()))
 
 export const GET = run
 export const OPTIONS = run

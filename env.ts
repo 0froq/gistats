@@ -12,5 +12,4 @@ export default defineEnv({
   IP_RATE_LIMIT_WINDOW_MS: number().optional(),
   RETRY_AFTER_SECONDS: number().optional(),
   TRIGGER_THROTTLE_MS: number().optional(),
-  LOCAL_API_ORIGIN: string().optional(),
 })

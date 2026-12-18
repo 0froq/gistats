@@ -17,8 +17,7 @@
     "./series": "./lib/series.mjs"
   },
   "scripts": {
-    "dev": "node scripts/dev.mjs",
-    "dev:web": "vp dev",
+    "dev": "vp dev",
     "build": "vp build",
     "preview": "vp preview",
     "deploy": "void deploy --platform cloudflare",

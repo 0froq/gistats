@@ -1,9 +1,41 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import path from 'node:path'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig, globalIgnores, recommended } from 'oxlint-flat-config/vite-plus'
 import { voidPlugin } from 'void'
+import { createLocalHandler } from './lib/local-app.mjs'
+
+interface MiddlewareServer {
+  middlewares: {
+    use(handler: (req: IncomingMessage, res: ServerResponse, next: () => void) => void): void
+  }
+}
+
+function localApiPlugin() {
+  return {
+    name: 'gistats-local-api',
+    enforce: 'pre' as const,
+    apply: 'serve' as const,
+    configureServer(server: MiddlewareServer) {
+      const root = process.cwd()
+      const handler = createLocalHandler({
+        root,
+        publicDir: path.join(root, 'public'),
+        dataRoot: process.env.DATA_ROOT || path.join(root, 'data', 'v1'),
+        cacheDir: path.join(root, 'data', 'cache'),
+        token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '',
+        endDate: process.env.END_DATE || undefined,
+      })
+      server.middlewares.use((req, res, next) => {
+        if (!req.url?.startsWith('/v1')) return next()
+        void handler(req, res)
+      })
+    },
+  }
+}
 
 export default defineConfig({
-  plugins: [vue(), voidPlugin()],
+  plugins: [vue(), localApiPlugin(), voidPlugin()],
   fmt: {
     semi: false,
     singleQuote: true,

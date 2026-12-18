@@ -16,7 +16,7 @@ pnpm dev
 # http://localhost:5173
 ```
 
-`pnpm dev` starts the local API on port 8787 and the Vite dev server on 5173. `/v1` requests are proxied to the local API. Existing files under `data/cache/` are converted on the fly. Uncached repos are fetched synchronously during local development when `GITHUB_TOKEN` or `GH_TOKEN` is set.
+`pnpm dev` runs a single Vite dev server on 5173. A dev-only Vite middleware mounts the same local `/v1` handler inside the dev server, so `/v1` requests read `data/v1` and legacy `data/cache` without a second process. Uncached repos are fetched synchronously during local development when `GITHUB_TOKEN` or `GH_TOKEN` is set.
 
 ```bash
 pnpm test
@@ -103,7 +103,7 @@ This runs `void deploy --platform cloudflare` using `void.config.ts`. Server val
 - `GITHUB_TOKEN`, fine-grained token with `actions:write` on the host repository only.
 - Optional: `GITHUB_REF`, `FETCH_WORKFLOW`, `CACHE_TTL_HOURS`, `ERROR_RETRY_TTL_HOURS`, `IP_RATE_LIMIT_MAX`, `IP_RATE_LIMIT_WINDOW_MS`, `RETRY_AFTER_SECONDS`, `TRIGGER_THROTTLE_MS`.
 
-Local values live in `.env` for development and are not uploaded by deploy. Put `LOCAL_API_ORIGIN` in the dev shell only if you need to proxy `/v1` to a non-default local API port.
+Local values live in `.env` for development and are not uploaded by deploy. Use `pnpm start` only when you want the standalone Node API server on port 8787.
 
 ## Self-host template
 
