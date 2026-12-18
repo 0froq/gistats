@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { formatDay, niceMax } from '../lib/format'
 import type { DailyPoint } from '../types'
 
@@ -9,6 +9,8 @@ interface Props {
   end: DailyPoint | null
   tone: 'issues' | 'prs'
   label: string
+  showPeak: boolean
+  showEnd: boolean
 }
 
 interface Marker {
@@ -23,10 +25,19 @@ interface Marker {
 const props = defineProps<Props>()
 
 const width = 1000
-const height = 420
-const pad = { left: 56, right: 24, top: 36, bottom: 42 }
+const height = 380
+const pad = { left: 52, right: 20, top: 30, bottom: 34 }
 const plotWidth = width - pad.left - pad.right
 const plotHeight = height - pad.top - pad.bottom
+
+const patternId = `chart-dots-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+const hoverIndex = ref<number | null>(null)
+
+const hoveredPoint = computed<DailyPoint | null>(() => {
+  const index = hoverIndex.value
+  if (index == null) return null
+  return props.points[index] ?? null
+})
 
 const geometry = computed(() => {
   const points = props.points
@@ -68,7 +79,7 @@ const geometry = computed(() => {
   const markerFor = (point: DailyPoint, label: string, preferLeft: boolean): Marker => {
     const x = xOf(point.d)
     const y = yOf(point.v)
-    const boxWidth = Math.max(124, label.length * 7.2)
+    const boxWidth = Math.max(96, label.length * 7.2)
     let boxX = preferLeft ? x - boxWidth - 8 : x - boxWidth / 2
     let boxY = y - 38
     if (boxX < pad.left) boxX = x + 10
@@ -78,17 +89,45 @@ const geometry = computed(() => {
   }
 
   const markers: Marker[] = []
-  if (props.peak) {
-    markers.push(markerFor(props.peak, `${props.peak.v} · ${formatDay(props.peak.d)}`, false))
+  if (props.showPeak && props.peak) {
+    markers.push(markerFor(props.peak, `PEAK ${props.peak.v} · ${formatDay(props.peak.d)}`, false))
   }
   const samePoint =
     props.peak && props.end && props.peak.d === props.end.d && props.peak.v === props.end.v
-  if (props.end && !samePoint) {
-    markers.push(markerFor(props.end, `${props.end.v} · ${formatDay(props.end.d)}`, true))
+  if (props.showEnd && props.end && !samePoint) {
+    markers.push(markerFor(props.end, `NOW ${props.end.v} · ${formatDay(props.end.d)}`, true))
   }
 
-  return { line, area, ticks, years, markers }
+  const hover = hoveredPoint.value
+    ? markerFor(
+        hoveredPoint.value,
+        `${hoveredPoint.value.v} · ${formatDay(hoveredPoint.value.d)}`,
+        (hoverIndex.value ?? 0) > points.length / 2,
+      )
+    : null
+
+  return { line, area, ticks, years, markers, hover }
 })
+
+function handlePointerMove(event: PointerEvent): void {
+  const points = props.points
+  if (!points.length) return
+  const svg = event.currentTarget as SVGSVGElement | null
+  if (!svg) return
+  const rect = svg.getBoundingClientRect()
+  if (!rect.width) return
+  const x = ((event.clientX - rect.left) / rect.width) * width
+  const ratio = (x - pad.left) / plotWidth
+  if (ratio < 0 || ratio > 1) {
+    hoverIndex.value = null
+    return
+  }
+  hoverIndex.value = Math.round(ratio * (points.length - 1))
+}
+
+function clearHover(): void {
+  hoverIndex.value = null
+}
 </script>
 
 <template>
@@ -103,7 +142,25 @@ const geometry = computed(() => {
       preserveAspectRatio="xMidYMid meet"
       role="img"
       :aria-label="label"
+      @pointermove="handlePointerMove"
+      @pointerleave="clearHover"
     >
+      <defs>
+        <pattern
+          :id="patternId"
+          width="4"
+          height="4"
+          patternUnits="userSpaceOnUse"
+        >
+          <circle
+            cx="1"
+            cy="1"
+            r="0.7"
+            class="area-dot"
+          />
+        </pattern>
+      </defs>
+
       <g>
         <template
           v-for="tick in geometry.ticks"
@@ -125,21 +182,31 @@ const geometry = computed(() => {
             {{ tick.value }}
           </text>
         </template>
+        <template
+          v-for="year in geometry.years"
+          :key="year.year"
+        >
+          <line
+            :x1="year.x"
+            :y1="pad.top"
+            :x2="year.x"
+            :y2="pad.top + plotHeight"
+            class="grid-line grid-line--vertical"
+          />
+          <text
+            :x="year.x"
+            :y="height - 12"
+            text-anchor="middle"
+            class="axis-text"
+          >
+            {{ year.year }}
+          </text>
+        </template>
       </g>
-
-      <text
-        v-for="year in geometry.years"
-        :key="year.year"
-        :x="year.x"
-        :y="height - 14"
-        text-anchor="middle"
-        class="axis-text"
-      >
-        {{ year.year }}
-      </text>
 
       <path
         :d="geometry.area"
+        :fill="`url(#${patternId})`"
         class="area"
       />
       <path
@@ -151,33 +218,66 @@ const geometry = computed(() => {
         v-for="marker in geometry.markers"
         :key="marker.label"
       >
-        <circle
-          :cx="marker.x"
-          :cy="marker.y"
-          r="4.5"
-          class="dot"
+        <line
+          :x1="marker.x"
+          :y1="pad.top"
+          :x2="marker.x"
+          :y2="pad.top + plotHeight"
+          class="marker-line"
         />
-        <circle
-          :cx="marker.x"
-          :cy="marker.y"
-          r="2.2"
-          class="dot-core"
+        <rect
+          :x="marker.x - 3"
+          :y="marker.y - 3"
+          width="6"
+          height="6"
+          class="dot"
         />
         <rect
           :x="marker.boxX"
           :y="marker.boxY"
           :width="marker.boxWidth"
-          height="24"
-          rx="2"
+          height="22"
           class="label-bg"
         />
         <text
           :x="marker.boxX + marker.boxWidth / 2"
-          :y="marker.boxY + 16"
+          :y="marker.boxY + 15"
           text-anchor="middle"
           class="label-text"
         >
           {{ marker.label }}
+        </text>
+      </g>
+
+      <g v-if="geometry.hover">
+        <line
+          :x1="geometry.hover.x"
+          :y1="pad.top"
+          :x2="geometry.hover.x"
+          :y2="pad.top + plotHeight"
+          class="hover-line"
+        />
+        <rect
+          :x="geometry.hover.x - 3"
+          :y="geometry.hover.y - 3"
+          width="6"
+          height="6"
+          class="hover-dot"
+        />
+        <rect
+          :x="geometry.hover.boxX"
+          :y="geometry.hover.boxY"
+          :width="geometry.hover.boxWidth"
+          height="22"
+          class="label-bg label-bg--hover"
+        />
+        <text
+          :x="geometry.hover.boxX + geometry.hover.boxWidth / 2"
+          :y="geometry.hover.boxY + 15"
+          text-anchor="middle"
+          class="label-text"
+        >
+          {{ geometry.hover.label }}
         </text>
       </g>
     </svg>
@@ -191,7 +291,7 @@ const geometry = computed(() => {
 }
 
 .chart--issues {
-  --chart-accent: var(--ui-accent);
+  --chart-accent: var(--ui-fg);
 }
 
 .chart--prs {
@@ -203,49 +303,75 @@ const geometry = computed(() => {
   width: 100%;
   height: auto;
   overflow: visible;
+  touch-action: none;
 }
 
 .grid-line {
   stroke: var(--ui-line);
+  stroke-dasharray: 1 5;
   stroke-width: 1;
+}
+
+.grid-line--vertical {
+  stroke: var(--ui-line);
+  opacity: 0.55;
 }
 
 .axis-text {
   fill: var(--ui-muted);
   font-family: var(--ui-font-meta);
-  font-size: 12px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
-.area {
-  fill: color-mix(in srgb, var(--chart-accent) 14%, transparent);
+.area-dot {
+  fill: var(--chart-accent);
+  opacity: 0.55;
 }
 
 .line {
   fill: none;
   stroke: var(--chart-accent);
+  stroke-dasharray: 2 3;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 2.6;
+  stroke-width: 1.8;
+}
+
+.marker-line {
+  stroke: var(--ui-muted);
+  stroke-dasharray: 1 4;
+  stroke-width: 1;
+}
+
+.hover-line {
+  stroke: var(--ui-fg);
+  stroke-dasharray: 2 3;
+  stroke-width: 1;
 }
 
 .dot {
   fill: var(--ui-fg);
 }
 
-.dot-core {
-  fill: var(--ui-bg);
+.hover-dot {
+  fill: var(--ui-fg);
 }
 
 .label-bg {
   fill: var(--ui-fg);
 }
 
+.label-bg--hover {
+  fill: var(--ui-muted);
+}
+
 .label-text {
   fill: var(--ui-bg);
   font-family: var(--ui-font-meta);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 </style>

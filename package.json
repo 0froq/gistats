@@ -34,9 +34,7 @@
     "prepare": "void prepare"
   },
   "dependencies": {
-    "@fontsource-variable/geist": "catalog:prod",
     "@fontsource-variable/geist-mono": "catalog:prod",
-    "@fontsource/instrument-serif": "catalog:prod",
     "@froq/ui": "file:vendor/ui",
     "vue": "catalog:prod"
   },

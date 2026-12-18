@@ -40,6 +40,7 @@ export interface Series {
 
 export interface RepoPayload {
   repo: string
+  from: string
   endDate: string
   generatedAt: string
   counts: {

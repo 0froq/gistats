@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Alert, Badge, Button, Card, EmptyState, Spinner, TextInput, ToggleButton } from '@froq/ui'
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { Alert, Badge, Button, EmptyState, Spinner, TextInput, ToggleButton } from '@froq/ui'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import StockChart from './components/StockChart.vue'
 import { ApiError, buildPayload, fetchRepos, fetchTimeline } from './lib/api'
 import { formatDay } from './lib/format'
@@ -12,6 +12,11 @@ interface StatusMessage {
   message: string
 }
 
+interface MetricItem {
+  label: string
+  value: string
+}
+
 const DEFAULT_REPO = 'vuejs/language-tools'
 const query = new URLSearchParams(window.location.search)
 const initialRepo = query.get('repo')?.trim() || DEFAULT_REPO
@@ -20,13 +25,17 @@ const initialMode: MetricMode = query.get('mode') === 'prs' ? 'prs' : 'issues'
 const repoInput = ref(initialRepo)
 const currentRepo = ref(initialRepo)
 const mode = ref<MetricMode>(initialMode)
+const showPeak = ref(query.get('peak') !== '0')
+const showEnd = ref(query.get('end') !== '0')
 const payload = shallowRef<RepoPayload | null>(null)
 const repos = shallowRef<RepoSummary[]>([])
 const loading = ref(false)
 const status = shallowRef<StatusMessage | null>(null)
+const clock = ref(new Date())
 
 let controller: AbortController | null = null
 let activeRequest = 0
+let clockTimer: number | undefined
 
 const currentSeries = computed<Series | null>(() => {
   if (!payload.value) return null
@@ -36,31 +45,41 @@ const currentSeries = computed<Series | null>(() => {
 const modeConfig = computed(() => {
   if (mode.value === 'prs') {
     return {
-      heroLabel: 'open PRs',
+      heroLabel: 'OPEN PRS',
+      chartLabel: 'OPEN PRS',
       tone: 'prs' as const,
-      chartLabel: 'Open pull requests over time',
+      chartAria: 'Open pull requests over time',
     }
   }
   return {
-    heroLabel: 'open issues',
+    heroLabel: 'OPEN ISSUES',
+    chartLabel: 'OPEN ISSUES',
     tone: 'issues' as const,
-    chartLabel: 'Open issues over time',
+    chartAria: 'Open issues over time',
   }
+})
+
+const metrics = computed<MetricItem[]>(() => {
+  const current = payload.value
+  if (!current) {
+    return [
+      { label: 'OPEN ISSUES', value: '—' },
+      { label: 'OPEN PRS', value: '—' },
+      { label: 'TOTAL ISSUES', value: '—' },
+      { label: 'TOTAL PRS', value: '—' },
+    ]
+  }
+  return [
+    { label: 'OPEN ISSUES', value: String(current.issues.end?.v ?? 0) },
+    { label: 'OPEN PRS', value: String(current.prs.end?.v ?? 0) },
+    { label: 'TOTAL ISSUES', value: current.counts.issues.toLocaleString() },
+    { label: 'TOTAL PRS', value: current.counts.prs.toLocaleString() },
+  ]
 })
 
 const heroNumber = computed(() => {
   if (!payload.value) return '—'
   return String(currentSeries.value?.end?.v ?? '—')
-})
-
-const repoMeta = computed(() => {
-  if (!payload.value) {
-    return loading.value
-      ? 'Loading repository history.'
-      : 'Enter a public repository to inspect its history.'
-  }
-  const counts = payload.value.counts
-  return `${payload.value.endDate} · ${counts.issues.toLocaleString()} issues · ${counts.prs.toLocaleString()} PRs · generated ${formatDay(payload.value.generatedAt)}`
 })
 
 const peakText = computed(() => {
@@ -73,12 +92,23 @@ const nowText = computed(() => {
   return end ? `${end.v} · ${formatDay(end.d)}` : '—'
 })
 
-const sourceText = computed(() => (payload.value?.refreshing ? 'refreshing' : 'api'))
+const sourceText = computed(() => (payload.value?.refreshing ? 'REFRESHING' : 'API'))
+
+const clockText = computed(() => formatClock(clock.value))
+
+function formatClock(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
 
 function syncUrl(): void {
   const url = new URL(window.location.href)
   url.searchParams.set('repo', currentRepo.value)
   url.searchParams.set('mode', mode.value)
+  if (showPeak.value) url.searchParams.delete('peak')
+  else url.searchParams.set('peak', '0')
+  if (showEnd.value) url.searchParams.delete('end')
+  else url.searchParams.set('end', '0')
   window.history.replaceState(null, '', url)
 }
 
@@ -89,6 +119,16 @@ function selectMode(next: MetricMode): void {
 
 function handleModeToggle(next: MetricMode, active: boolean): void {
   if (active) selectMode(next)
+}
+
+function setShowPeak(value: boolean): void {
+  showPeak.value = value
+  syncUrl()
+}
+
+function setShowEnd(value: boolean): void {
+  showEnd.value = value
+  syncUrl()
 }
 
 function selectRepo(repo: string): void {
@@ -165,34 +205,81 @@ function handleSubmit(): void {
   void loadRepo(repoInput.value)
 }
 
+function handleKeydown(event: KeyboardEvent): void {
+  if (event.metaKey || event.ctrlKey || event.altKey) return
+  const target = event.target as HTMLElement | null
+  if (
+    target &&
+    (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+  ) {
+    return
+  }
+  switch (event.key) {
+    case '1':
+      selectMode('issues')
+      break
+    case '2':
+      selectMode('prs')
+      break
+    case 'p':
+    case 'P':
+      setShowPeak(!showPeak.value)
+      break
+    case 'n':
+    case 'N':
+      setShowEnd(!showEnd.value)
+      break
+    case 'r':
+    case 'R':
+      if (!loading.value) void loadRepo(currentRepo.value)
+      break
+    case '/':
+      event.preventDefault()
+      document.querySelector<HTMLInputElement>('.repo-field input')?.focus()
+      break
+  }
+}
+
 onMounted(() => {
   void loadPicks()
   void loadRepo(currentRepo.value)
+  clockTimer = window.setInterval(() => {
+    clock.value = new Date()
+  }, 1000)
+  window.addEventListener('keydown', handleKeydown)
+})
+
+onBeforeUnmount(() => {
+  controller?.abort()
+  if (clockTimer != null) window.clearInterval(clockTimer)
+  window.removeEventListener('keydown', handleKeydown)
 })
 </script>
 
 <template>
-  <div class="app">
-    <header class="top">
+  <div class="tui">
+    <header class="topbar">
       <div class="brand">
-        <h1 class="brand-title">
-          gistats<span
-            class="brand-dot"
-            aria-hidden="true"
-            >.</span
-          >
-        </h1>
-        <p class="brand-sub">Issue and pull request history for any public repository.</p>
+        <span class="brand-box">▚</span>
+        <span class="brand-name">GISTATS</span>
+        <span class="brand-tag">ISSUE / PR TELEMETRY</span>
       </div>
+      <div class="topbar-meta">
+        <span>{{ clockText }}</span>
+        <span>CACHED {{ String(repos.length).padStart(2, '0') }}</span>
+      </div>
+    </header>
 
-      <form
-        class="repo-form"
-        @submit.prevent="handleSubmit"
-      >
+    <form
+      class="querybar"
+      @submit.prevent="handleSubmit"
+    >
+      <span class="section-label">00 / REPOSITORY</span>
+      <div class="query-controls">
         <TextInput
           v-model="repoInput"
           class="repo-field"
-          label="Repository"
+          label="SEARCH"
           type="search"
           name="repo"
           placeholder="Search owner/repo…"
@@ -201,27 +288,26 @@ onMounted(() => {
         />
         <Button
           type="submit"
+          class="tui-button"
           :disabled="loading"
-          style="font-size: 0.875rem"
         >
-          {{ loading ? 'Loading…' : 'Load' }}
+          {{ loading ? '...' : 'LOAD' }}
         </Button>
-      </form>
-    </header>
+      </div>
+    </form>
 
     <section
       v-if="repos.length"
       class="picks"
       aria-label="Cached repositories"
     >
-      <span class="eyebrow">Cached</span>
+      <span class="section-label">CACHED</span>
       <div class="pick-list">
         <ToggleButton
           v-for="item in repos"
           :key="item.repo"
           :model-value="currentRepo === item.repo"
           tone="accent"
-          style="font-size: 0.78rem"
           @update:modelValue="active => handlePick(item.repo, active)"
         >
           {{ item.repo }}
@@ -231,6 +317,7 @@ onMounted(() => {
 
     <Alert
       v-if="status"
+      class="status-alert"
       :title="status.title"
       :announcement="status.kind === 'error' ? 'assertive' : 'polite'"
       dismiss-label="Dismiss message"
@@ -239,130 +326,186 @@ onMounted(() => {
       {{ status.message }}
     </Alert>
 
-    <Card class="panel">
-      <template #header>
-        <div class="panel-head">
-          <div class="repo-heading">
-            <span class="eyebrow">Repository</span>
-            <h2 class="repo-name">
-              {{ payload?.repo ?? currentRepo }}
-            </h2>
-            <p class="repo-meta">
-              {{ repoMeta }}
+    <main class="dashboard">
+      <section class="module module-summary">
+        <header class="module-head">
+          <span class="section-label">01 / TRAFFIC</span>
+          <span class="module-meta">{{
+            payload ? `${payload.repo} · ${payload.endDate}` : currentRepo
+          }}</span>
+        </header>
+        <div class="metrics">
+          <div
+            v-for="metric in metrics"
+            :key="metric.label"
+            class="metric"
+          >
+            <span class="metric-label">{{ metric.label }}</span>
+            <span class="metric-value">{{ metric.value }}</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="dashboard-grid">
+        <section class="module module-chart">
+          <header class="module-head">
+            <span class="section-label">02 / {{ modeConfig.chartLabel }}</span>
+            <span class="module-meta">
+              {{ payload ? `PEAK ${peakText} / NOW ${nowText}` : '—' }}
+            </span>
+          </header>
+
+          <div class="chart-controls">
+            <div
+              class="mode-switch"
+              role="group"
+              aria-label="Metric"
+            >
+              <ToggleButton
+                :model-value="mode === 'issues'"
+                tone="accent"
+                @update:modelValue="active => handleModeToggle('issues', active)"
+              >
+                ISSUES
+              </ToggleButton>
+              <ToggleButton
+                :model-value="mode === 'prs'"
+                tone="accent"
+                @update:modelValue="active => handleModeToggle('prs', active)"
+              >
+                PRS
+              </ToggleButton>
+            </div>
+
+            <div
+              class="marker-toggles"
+              role="group"
+              aria-label="Chart markers"
+            >
+              <ToggleButton
+                :model-value="showPeak"
+                tone="accent"
+                @update:modelValue="setShowPeak"
+              >
+                PEAK
+              </ToggleButton>
+              <ToggleButton
+                :model-value="showEnd"
+                tone="accent"
+                @update:modelValue="setShowEnd"
+              >
+                NOW
+              </ToggleButton>
+            </div>
+
+            <div
+              v-if="loading"
+              class="loading-line"
+            >
+              <Spinner
+                label="Loading repository history"
+                style="font-size: 0.85rem"
+              />
+              <span>LOADING...</span>
+            </div>
+            <Badge
+              v-else-if="payload?.refreshing"
+              tone="accent"
+            >
+              REFRESHING
+            </Badge>
+          </div>
+
+          <div
+            v-if="payload && currentSeries?.points.length"
+            class="chart-wrap"
+          >
+            <StockChart
+              :points="currentSeries.points"
+              :peak="currentSeries.peak"
+              :end="currentSeries.end"
+              :tone="modeConfig.tone"
+              :label="`${modeConfig.chartAria} for ${payload.repo}`"
+              :show-peak="showPeak"
+              :show-end="showEnd"
+            />
+            <p class="chart-hint">HOVER CHART FOR DAILY VALUE</p>
+          </div>
+
+          <EmptyState
+            v-else-if="loading"
+            title="Loading history"
+            description="Fetching issue and pull request counts for this repository."
+          >
+            <template #actions>
+              <Spinner
+                label="Loading repository history"
+                style="font-size: 1rem"
+              />
+            </template>
+          </EmptyState>
+
+          <EmptyState
+            v-else
+            title="No history yet"
+            :description="
+              payload
+                ? 'This repository has no issues or pull requests recorded yet. Try another public repository.'
+                : 'Search for a public repository to see its issue and pull request timeline.'
+            "
+          />
+        </section>
+
+        <aside class="module module-side">
+          <header class="module-head">
+            <span class="section-label">03 / READOUT</span>
+            <span class="module-meta">{{ modeConfig.heroLabel }} {{ heroNumber }}</span>
+          </header>
+
+          <dl class="readout">
+            <div class="readout-row">
+              <dt>PEAK</dt>
+              <dd>{{ peakText }}</dd>
+            </div>
+            <div class="readout-row">
+              <dt>NOW</dt>
+              <dd>{{ nowText }}</dd>
+            </div>
+            <div class="readout-row">
+              <dt>SOURCE</dt>
+              <dd>{{ sourceText }}</dd>
+            </div>
+            <div class="readout-row">
+              <dt>GENERATED</dt>
+              <dd>{{ payload ? formatDay(payload.generatedAt) : '—' }}</dd>
+            </div>
+            <div class="readout-row">
+              <dt>RANGE</dt>
+              <dd>{{ payload ? `${payload.from} → ${payload.endDate}` : '—' }}</dd>
+            </div>
+          </dl>
+
+          <div class="note">
+            <span class="section-label">04 / NOTE</span>
+            <p>
+              Stock is approximated from created_at and closed_at only. Reopen history is not
+              reconstructed.
             </p>
           </div>
-          <div
-            class="hero"
-            aria-live="polite"
-          >
-            <span class="hero-label">{{ modeConfig.heroLabel }}</span>
-            <span class="hero-num">{{ heroNumber }}</span>
-          </div>
-        </div>
-      </template>
-
-      <div class="panel-body">
-        <div class="panel-controls">
-          <div
-            class="mode-switch"
-            role="group"
-            aria-label="Metric"
-          >
-            <ToggleButton
-              :model-value="mode === 'issues'"
-              tone="accent"
-              style="font-size: 0.8rem"
-              @update:modelValue="active => handleModeToggle('issues', active)"
-            >
-              Open issues
-            </ToggleButton>
-            <ToggleButton
-              :model-value="mode === 'prs'"
-              tone="accent"
-              style="font-size: 0.8rem"
-              @update:modelValue="active => handleModeToggle('prs', active)"
-            >
-              Open PRs
-            </ToggleButton>
-          </div>
-
-          <div
-            v-if="loading"
-            class="loading-state"
-          >
-            <Spinner
-              label="Loading repository history"
-              style="font-size: 0.9rem"
-            />
-            <span>Loading history</span>
-          </div>
-          <Badge
-            v-else-if="payload?.refreshing"
-            tone="accent"
-          >
-            refreshing
-          </Badge>
-        </div>
-
-        <div
-          v-if="payload && currentSeries?.points.length"
-          class="chart-wrap"
-        >
-          <StockChart
-            :points="currentSeries.points"
-            :peak="currentSeries.peak"
-            :end="currentSeries.end"
-            :tone="modeConfig.tone"
-            :label="`${modeConfig.chartLabel} for ${payload.repo}`"
-          />
-        </div>
-
-        <EmptyState
-          v-else-if="loading"
-          title="Loading history"
-          description="Fetching issue and pull request counts for this repository."
-        >
-          <template #actions>
-            <Spinner
-              label="Loading repository history"
-              style="font-size: 1.1rem"
-            />
-          </template>
-        </EmptyState>
-
-        <EmptyState
-          v-else
-          title="No history yet"
-          :description="
-            payload
-              ? 'This repository has no issues or pull requests recorded yet. Try another public repository.'
-              : 'Search for a public repository to see its issue and pull request timeline.'
-          "
-        />
+        </aside>
       </div>
+    </main>
 
-      <template #footer>
-        <div class="panel-footer">
-          <div class="stats">
-            <div class="stat">
-              <span class="stat-label">Peak</span>
-              <span class="stat-value">{{ peakText }}</span>
-            </div>
-            <div class="stat">
-              <span class="stat-label">Now</span>
-              <span class="stat-value">{{ nowText }}</span>
-            </div>
-            <div class="stat">
-              <span class="stat-label">Source</span>
-              <span class="stat-value">{{ sourceText }}</span>
-            </div>
-          </div>
-          <p class="limit">
-            Stock is approximated from created_at and closed_at only. Reopen history is not
-            reconstructed.
-          </p>
-        </div>
-      </template>
-    </Card>
+    <footer class="keybar">
+      <span><kbd>1</kbd> ISSUES</span>
+      <span><kbd>2</kbd> PRS</span>
+      <span><kbd>P</kbd> PEAK</span>
+      <span><kbd>N</kbd> NOW</span>
+      <span><kbd>R</kbd> RELOAD</span>
+      <span><kbd>/</kbd> SEARCH</span>
+      <span class="keybar-status">{{
+        payload ? `${payload.repo} READY` : loading ? 'LOADING' : 'IDLE'
+      }}</span>
+    </footer>
   </div>
 </template>

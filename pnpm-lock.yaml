@@ -186,13 +186,7 @@ catalogs:
       specifier: 3.4.1
       version: 3.4.1
   prod:
-    '@fontsource-variable/geist':
-      specifier: ^5.3.0
-      version: 5.3.1
     '@fontsource-variable/geist-mono':
-      specifier: ^5.3.0
-      version: 5.3.1
-    '@fontsource/instrument-serif':
       specifier: ^5.3.0
       version: 5.3.1
     vue:
@@ -206,13 +200,7 @@ importers:
 
   .:
     dependencies:
-      '@fontsource-variable/geist':
-        specifier: catalog:prod
-        version: 5.3.1
       '@fontsource-variable/geist-mono':
-        specifier: catalog:prod
-        version: 5.3.1
-      '@fontsource/instrument-serif':
         specifier: catalog:prod
         version: 5.3.1
       '@froq/ui':
@@ -996,12 +984,6 @@ packages:
 
   '@fontsource-variable/geist-mono@5.3.1':
     resolution: {integrity: sha512-v56FPkAweNYp/9XlfU2pTs+8nDAKDuP8VGyXty/95BDJjEuGftAY7sWQ58C7iQF2MXM4rL2zGlpzPDIEGJWebw==}
-
-  '@fontsource-variable/geist@5.3.1':
-    resolution: {integrity: sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w==}
-
-  '@fontsource/instrument-serif@5.3.1':
-    resolution: {integrity: sha512-Z1xRLMeqGfl774ebhwMG7LeOjheQVb/y8vonL7stYirkT/tKA506JJr2Pa0gwHBaiYMMf6CN+cw9bpPhBKdhHQ==}
 
   '@froq/ui@file:vendor/ui':
     resolution: {directory: vendor/ui, type: directory}
@@ -3635,10 +3617,6 @@ snapshots:
       vue: 3.5.47(typescript@5.9.3)
 
   '@fontsource-variable/geist-mono@5.3.1': {}
-
-  '@fontsource-variable/geist@5.3.1': {}
-
-  '@fontsource/instrument-serif@5.3.1': {}
 
   '@froq/ui@file:vendor/ui(vue@3.5.47(typescript@5.9.3))':
     dependencies:

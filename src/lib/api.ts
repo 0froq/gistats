@@ -118,9 +118,9 @@ export async function fetchTimeline(
 
 function toSeries(points: DailyPoint[] | undefined): Series {
   const list = points ?? []
-  if (!list.length) return { points: [], peak: null, end: null }
-  let peak = list[0]
-  if (!peak) return { points: [], peak: null, end: null }
+  const first = list[0]
+  if (!first) return { points: [], peak: null, end: null }
+  let peak = first
   for (const point of list) {
     if (point.v > peak.v) peak = point
   }
@@ -134,6 +134,7 @@ function totalCreated(flow: FlowSeries | undefined): number {
 export function buildPayload(data: TimelineResponse): RepoPayload {
   return {
     repo: data.repo,
+    from: data.from,
     endDate: data.to,
     generatedAt: data.generatedAt,
     counts: {
