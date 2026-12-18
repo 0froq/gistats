@@ -25,7 +25,7 @@ interface Marker {
 interface Dot {
   x: number
   y: number
-  radius: number
+  size: number
   opacity: number
 }
 
@@ -45,10 +45,8 @@ const hoveredPoint = computed<DailyPoint | null>(() => {
   return props.points[index] ?? null
 })
 
-function hash(value: number): number {
-  const x = Math.sin(value * 12.9898 + 78.233) * 43758.5453
-  return x - Math.floor(x)
-}
+const columns = 112
+const rows = 34
 
 const geometry = computed(() => {
   const points = props.points
@@ -66,47 +64,25 @@ const geometry = computed(() => {
   const baseline = pad.top + plotHeight
 
   const dots: Dot[] = []
-  const columns = Math.min(130, Math.max(60, points.length))
+  const cellHeight = plotHeight / rows
   for (let column = 0; column < columns; column++) {
-    const ratio = columns === 1 ? 0 : column / (columns - 1)
+    const ratio = column / (columns - 1)
     const index = Math.min(points.length - 1, Math.round(ratio * (points.length - 1)))
     const point = points[index]
     if (!point) continue
 
-    const x = pad.left + ratio * plotWidth + (hash(column * 3.17 + 1) - 0.5) * 2.4
-    const yTop = yOf(point.v)
-    const height = baseline - yTop
-    const columnGap = 6.5 + hash(column * 7.31 + 2) * 4.5
-
-    if (height <= 0.5) {
-      dots.push({ x, y: baseline - 0.5, radius: 0.9, opacity: 0.65 })
-      continue
-    }
-
-    let y = baseline - 1 - hash(column * 11.3 + 3) * columnGap * 0.5
-    let step = 0
-    while (y > yTop) {
-      const depth = (baseline - y) / height
-      const jitterX = (hash(column * 17.1 + step * 5.7 + 4) - 0.5) * 2.1
-      const jitterY = (hash(column * 19.7 + step * 7.3 + 5) - 0.5) * 1.4
-      const radius = 0.65 + hash(column * 23.9 + step * 3.1 + 6) * 0.55
-      const opacity = 0.26 + depth * 0.28 + hash(column * 29.3 + step * 11.1 + 7) * 0.32
+    const x = pad.left + ratio * plotWidth
+    const filled = Math.min(rows, Math.max(0, Math.ceil((point.v / maxValue) * rows)))
+    for (let row = 0; row < filled; row++) {
+      const t = filled <= 1 ? 1 : row / (filled - 1)
+      const isTop = row === filled - 1
       dots.push({
-        x: x + jitterX,
-        y: Math.max(yTop, y + jitterY),
-        radius,
-        opacity: Math.min(0.95, opacity),
+        x,
+        y: baseline - (row + 0.5) * cellHeight,
+        size: isTop ? 2.6 : 2,
+        opacity: isTop ? 0.95 : 0.3 + t * 0.4,
       })
-      step += 1
-      const gap = columnGap + (hash(column * 31.7 + step * 13.3 + 8) - 0.5) * 3
-      y -= Math.max(3.2, gap)
     }
-    dots.push({
-      x: x + (hash(column * 37.1 + 9) - 0.5) * 1.4,
-      y: yTop + 0.5,
-      radius: 1.15,
-      opacity: 0.95,
-    })
   }
 
   const steps = maxValue <= 50 ? 5 : 4
@@ -238,12 +214,13 @@ function clearHover(): void {
       </g>
 
       <g class="dot-field">
-        <circle
+        <rect
           v-for="(dot, index) in geometry.dots"
           :key="index"
-          :cx="dot.x"
-          :cy="dot.y"
-          :r="dot.radius"
+          :x="dot.x - dot.size / 2"
+          :y="dot.y - dot.size / 2"
+          :width="dot.size"
+          :height="dot.size"
           :opacity="dot.opacity"
           class="area-dot"
         />
