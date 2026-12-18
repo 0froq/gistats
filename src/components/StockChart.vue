@@ -26,6 +26,7 @@ interface Dot {
   x: number
   y: number
   size: number
+  opacity?: number
 }
 
 const props = defineProps<Props>()
@@ -121,11 +122,16 @@ const geometry = computed(() => {
     const x = pad.left + (column + 0.5) * cellWidth
 
     for (let row = 0; row < lineRow; row++) {
-      if (speckle(column, row) < 0.62) {
+      const valueFraction = (row + 0.5) / rows
+      const density = 0.42 + valueFraction * 0.3
+      if (speckle(column, row) < density) {
+        const tiers = [0.16, 0.26, 0.36, 0.46, 0.58]
+        const tierIndex = Math.min(tiers.length - 1, Math.floor(valueFraction * tiers.length))
         fillDots.push({
           x,
           y: baseline - (row + 0.5) * cellHeight,
           size: 3.2,
+          opacity: tiers[tierIndex] ?? 0.42,
         })
       }
     }
@@ -231,6 +237,7 @@ function clearHover(): void {
           :y="dot.y - dot.size / 2"
           :width="dot.size"
           :height="dot.size"
+          :opacity="dot.opacity"
           class="fill-dot"
         />
       </g>
@@ -381,7 +388,6 @@ function clearHover(): void {
 
 .fill-dot {
   fill: var(--chart-accent);
-  opacity: 0.48;
 }
 
 .line-dot {
