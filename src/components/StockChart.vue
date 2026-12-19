@@ -99,6 +99,14 @@ function resetZoom(): void {
   drag.value = null
 }
 
+function fillTier(depth: number): { opacity: number; density: number } {
+  if (depth <= 4) return { opacity: 0.52, density: 0.92 }
+  if (depth <= 8) return { opacity: 0.4, density: 0.76 }
+  if (depth <= 13) return { opacity: 0.28, density: 0.52 }
+  if (depth <= 19) return { opacity: 0.17, density: 0.3 }
+  return { opacity: 0.09, density: 0.14 }
+}
+
 function speckle(column: number, row: number): number {
   let value = Math.imul(column + 1, 374761393) + Math.imul(row + 1, 668265263)
   value = Math.imul(value ^ (value >>> 13), 1274126177)
@@ -232,15 +240,19 @@ const geometry = computed(() => {
     const lineRow = rowForValue(maxValueInBucket)
 
     for (let row = 0; row < lineRow; row++) {
-      const depthFraction = lineRow <= 1 ? 1 : (row + 1) / lineRow
-      const phase =
-        (column * 7 + row * 11 + Math.floor(speckle(column, row) * phaseCount)) % phaseCount
-      fillGroups[phase]?.push({
-        x,
-        y: yOfRow(row),
-        size: 1.8,
-        opacity: 0.08 + Math.pow(depthFraction, 1.4) * 0.68,
-      })
+      const depth = lineRow - row
+      const tier = fillTier(depth)
+      if (speckle(column + 3, row + 5) < tier.density) {
+        const phase =
+          (column * 7 + row * 11 + Math.floor(speckle(column + 11, row + 7) * phaseCount)) %
+          phaseCount
+        fillGroups[phase]?.push({
+          x,
+          y: yOfRow(row),
+          size: 1.8,
+          opacity: tier.opacity,
+        })
+      }
     }
 
     const fromRow = previousRow == null ? lineRow : Math.min(previousRow, lineRow)
@@ -647,7 +659,7 @@ function handleDoubleClick(event: MouseEvent): void {
 
 @keyframes dot-shimmer {
   0% {
-    fill: color-mix(in srgb, var(--ui-fg) 68%, var(--ui-bg));
+    fill: color-mix(in srgb, var(--ui-fg) 80%, var(--ui-bg));
   }
 
   50% {
@@ -655,7 +667,7 @@ function handleDoubleClick(event: MouseEvent): void {
   }
 
   100% {
-    fill: color-mix(in srgb, var(--ui-fg) 84%, var(--ui-bg));
+    fill: color-mix(in srgb, var(--ui-fg) 88%, var(--ui-bg));
   }
 }
 
