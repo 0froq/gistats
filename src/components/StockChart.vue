@@ -29,15 +29,6 @@ interface Dot {
   opacity?: number
 }
 
-interface ColumnBucket {
-  x: number
-  row: number
-  start: string
-  end: string
-  min: number
-  max: number
-}
-
 const props = defineProps<Props>()
 
 const width = 1000
@@ -45,14 +36,14 @@ const height = 420
 const pad = { left: 56, right: 24, top: 32, bottom: 42 }
 const plotWidth = width - pad.left - pad.right
 const plotHeight = height - pad.top - pad.bottom
-const cellSize = 7
+const cellSize = 4
 const columns = Math.max(1, Math.floor(plotWidth / cellSize))
 const rows = Math.max(1, Math.floor(plotHeight / cellSize))
 const cellWidth = plotWidth / columns
 const cellHeight = plotHeight / rows
 const baseline = pad.top + plotHeight
 
-const hoveredColumn = ref<number | null>(null)
+const hoveredIndex = ref<number | null>(null)
 
 function speckle(column: number, row: number): number {
   let value = Math.imul(column + 1, 374761393) + Math.imul(row + 1, 668265263)
@@ -66,12 +57,6 @@ function xOfColumn(column: number): number {
 
 function yOfRow(row: number): number {
   return baseline - (row + 0.5) * cellHeight
-}
-
-function bucketLabel(bucket: ColumnBucket): string {
-  if (bucket.start === bucket.end) return `${bucket.max} · ${formatDay(bucket.start)}`
-  const values = bucket.min === bucket.max ? `${bucket.max}` : `${bucket.min}–${bucket.max}`
-  return `${values} · ${bucket.start}..${bucket.end}`
 }
 
 const geometry = computed(() => {
@@ -121,7 +106,7 @@ const geometry = computed(() => {
       gridDots.push({
         x: xOfColumn(column),
         y: tick.y,
-        size: 2.2,
+        size: 1.4,
       })
     }
   }
@@ -130,16 +115,15 @@ const geometry = computed(() => {
       gridDots.push({
         x: year.x,
         y: yOfRow(row),
-        size: 2.2,
+        size: 1.4,
       })
     }
   }
 
-  const buckets: ColumnBucket[] = []
   const fillDots: Dot[] = []
   const lineDots: Dot[] = []
-  let previousRow: number | null = null
   const tiers = [0.16, 0.28, 0.36, 0.46, 0.58]
+  let previousRow: number | null = null
 
   for (let column = 0; column < columns; column++) {
     let startIndex: number
@@ -159,26 +143,14 @@ const geometry = computed(() => {
       endIndex = index
     }
 
-    let minValue = Number.POSITIVE_INFINITY
     let maxValueInBucket = 0
     for (let index = startIndex; index <= endIndex; index++) {
       const point = points[index]
       if (!point) continue
-      if (point.v < minValue) minValue = point.v
       if (point.v > maxValueInBucket) maxValueInBucket = point.v
     }
-    const startPoint = points[startIndex] ?? first
-    const endPoint = points[endIndex] ?? last
     const x = xOfColumn(column)
     const lineRow = rowForValue(maxValueInBucket)
-    buckets.push({
-      x,
-      row: lineRow,
-      start: startPoint.d,
-      end: endPoint.d,
-      min: Number.isFinite(minValue) ? minValue : maxValueInBucket,
-      max: maxValueInBucket,
-    })
 
     for (let row = 0; row < lineRow; row++) {
       const valueFraction = (row + 0.5) / rows
@@ -188,7 +160,7 @@ const geometry = computed(() => {
         fillDots.push({
           x,
           y: yOfRow(row),
-          size: 3.2,
+          size: 2.1,
           opacity: tiers[tierIndex] ?? 0.42,
         })
       }
@@ -200,7 +172,7 @@ const geometry = computed(() => {
       lineDots.push({
         x,
         y: yOfRow(row),
-        size: 3.8,
+        size: 2.6,
       })
     }
     previousRow = lineRow
@@ -251,16 +223,17 @@ const geometry = computed(() => {
     )
   }
 
-  const hoverColumn = hoveredColumn.value
-  const hoverBucket = hoverColumn == null ? null : buckets[hoverColumn]
-  const hover = hoverBucket
-    ? markerFor(
-        hoverBucket.x,
-        yOfRow(hoverBucket.row),
-        bucketLabel(hoverBucket),
-        hoverColumn != null && hoverColumn > columns / 2,
-      )
-    : null
+  const hoverPoint = hoveredIndex.value == null ? null : points[hoveredIndex.value]
+  const hoverColumn = hoverPoint ? columnForTime(hoverPoint.d) : null
+  const hover =
+    hoverPoint && hoverColumn != null
+      ? markerFor(
+          xOfColumn(hoverColumn),
+          yOfRow(rowForValue(hoverPoint.v)),
+          `${hoverPoint.v} · ${formatDay(hoverPoint.d)}`,
+          hoverColumn > columns / 2,
+        )
+      : null
 
   return { ticks, years, gridDots, fillDots, lineDots, markers, hover }
 })
@@ -274,14 +247,18 @@ function handlePointerMove(event: PointerEvent): void {
   const x = ((event.clientX - rect.left) / rect.width) * width
   const ratio = (x - pad.left) / plotWidth
   if (ratio < 0 || ratio > 1) {
-    hoveredColumn.value = null
+    hoveredIndex.value = null
     return
   }
-  hoveredColumn.value = Math.min(columns - 1, Math.max(0, Math.floor(ratio * columns)))
+  const index = Math.min(
+    props.points.length - 1,
+    Math.max(0, Math.round(ratio * (props.points.length - 1))),
+  )
+  hoveredIndex.value = index
 }
 
 function clearHover(): void {
-  hoveredColumn.value = null
+  hoveredIndex.value = null
 }
 </script>
 
