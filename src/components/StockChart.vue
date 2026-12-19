@@ -41,7 +41,7 @@ const height = 420
 const pad = { left: 56, right: 24, top: 32, bottom: 42 }
 const plotWidth = width - pad.left - pad.right
 const plotHeight = height - pad.top - pad.bottom
-const cellSize = 4
+const cellSize = 5
 const columns = Math.max(1, Math.floor(plotWidth / cellSize))
 const rows = Math.max(1, Math.floor(plotHeight / cellSize))
 const cellWidth = plotWidth / columns
@@ -52,14 +52,14 @@ const viewStart = ref<number | null>(null)
 const viewEnd = ref<number | null>(null)
 const hoveredIndex = ref<number | null>(null)
 const drag = ref<DragState | null>(null)
-const phaseDurations = [3.4, 4.1, 4.7, 5.3, 5.9, 6.7, 7.3, 7.9, 8.3, 8.9, 9.7, 10.3]
+const phaseCount = 36
 
 function phaseStyle(phase: number): Record<string, string> {
-  const duration = phaseDurations[phase % phaseDurations.length] ?? 5.3
-  const delay = -((phase * 0.41 + (phase % 3) * 0.17) % duration)
+  const duration = 4 + speckle(phase, 17) * 6.3
+  const delay = -(speckle(phase, 41) * duration)
   return {
-    animationDuration: `${duration}s`,
-    animationDelay: `${delay.toFixed(2)}s`,
+    animationDuration: `${duration.toFixed(3)}s`,
+    animationDelay: `${delay.toFixed(3)}s`,
   }
 }
 
@@ -200,7 +200,6 @@ const geometry = computed(() => {
     }
   }
 
-  const phaseCount = 12
   const fillGroups: Dot[][] = Array.from({ length: phaseCount }, () => [])
   const lineGroups: Dot[][] = Array.from({ length: phaseCount }, () => [])
   let previousRow: number | null = null
@@ -233,18 +232,15 @@ const geometry = computed(() => {
     const lineRow = rowForValue(maxValueInBucket)
 
     for (let row = 0; row < lineRow; row++) {
-      const valueFraction = (row + 0.5) / rows
-      const density = 0.42 + valueFraction * 0.3
-      if (speckle(column, row) < density) {
-        const phase =
-          (column * 7 + row * 11 + Math.floor(speckle(column, row) * phaseCount)) % phaseCount
-        fillGroups[phase]?.push({
-          x,
-          y: yOfRow(row),
-          size: 2.1,
-          opacity: 0.3 + valueFraction * 0.36,
-        })
-      }
+      const depthFraction = lineRow <= 1 ? 1 : (row + 1) / lineRow
+      const phase =
+        (column * 7 + row * 11 + Math.floor(speckle(column, row) * phaseCount)) % phaseCount
+      fillGroups[phase]?.push({
+        x,
+        y: yOfRow(row),
+        size: 1.8,
+        opacity: 0.08 + Math.pow(depthFraction, 1.4) * 0.68,
+      })
     }
 
     const fromRow = previousRow == null ? lineRow : Math.min(previousRow, lineRow)
@@ -255,7 +251,7 @@ const geometry = computed(() => {
       lineGroups[phase]?.push({
         x,
         y: yOfRow(row),
-        size: 2.6,
+        size: 2.2,
       })
     }
     previousRow = lineRow
@@ -638,7 +634,7 @@ function handleDoubleClick(event: MouseEvent): void {
 
 .fill-dots,
 .line-dots {
-  fill: var(--chart-accent);
+  fill: var(--ui-fg);
   animation-name: dot-shimmer;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
@@ -646,20 +642,20 @@ function handleDoubleClick(event: MouseEvent): void {
 }
 
 .line-dot {
-  opacity: 0.86;
+  opacity: 0.92;
 }
 
 @keyframes dot-shimmer {
   0% {
-    fill: color-mix(in srgb, var(--chart-accent) 62%, var(--ui-fg));
+    fill: color-mix(in srgb, var(--ui-fg) 68%, var(--ui-bg));
   }
 
   50% {
-    fill: var(--chart-accent);
+    fill: var(--ui-fg);
   }
 
   100% {
-    fill: color-mix(in srgb, var(--chart-accent) 68%, var(--ui-bg));
+    fill: color-mix(in srgb, var(--ui-fg) 84%, var(--ui-bg));
   }
 }
 
