@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { formatDay, niceMax } from '../lib/format'
 import type { DailyPoint } from '../types'
 
@@ -29,6 +29,11 @@ interface Dot {
   opacity?: number
 }
 
+interface DragState {
+  startColumn: number
+  currentColumn: number
+}
+
 const props = defineProps<Props>()
 
 const width = 1000
@@ -43,7 +48,46 @@ const cellWidth = plotWidth / columns
 const cellHeight = plotHeight / rows
 const baseline = pad.top + plotHeight
 
+const viewStart = ref<number | null>(null)
+const viewEnd = ref<number | null>(null)
 const hoveredIndex = ref<number | null>(null)
+const drag = ref<DragState | null>(null)
+
+const visiblePoints = computed(() => {
+  const points = props.points
+  if (!points.length) return []
+  const start = Math.max(0, viewStart.value ?? 0)
+  const end = Math.min(points.length - 1, viewEnd.value ?? points.length - 1)
+  if (end < start) return points
+  return points.slice(start, end + 1)
+})
+
+const isZoomed = computed(() => visiblePoints.value.length < props.points.length)
+
+const selection = computed(() => {
+  const state = drag.value
+  if (!state) return null
+  const minColumn = Math.min(state.startColumn, state.currentColumn)
+  const maxColumn = Math.max(state.startColumn, state.currentColumn)
+  return {
+    x: pad.left + minColumn * cellWidth,
+    width: (maxColumn - minColumn + 1) * cellWidth,
+  }
+})
+
+watch(
+  () => props.points,
+  () => {
+    resetZoom()
+  },
+)
+
+function resetZoom(): void {
+  viewStart.value = null
+  viewEnd.value = null
+  hoveredIndex.value = null
+  drag.value = null
+}
 
 function speckle(column: number, row: number): number {
   let value = Math.imul(column + 1, 374761393) + Math.imul(row + 1, 668265263)
@@ -59,15 +103,41 @@ function yOfRow(row: number): number {
   return baseline - (row + 0.5) * cellHeight
 }
 
+function pointerRatio(event: PointerEvent): number | null {
+  const svg = event.currentTarget as SVGSVGElement | null
+  if (!svg) return null
+  const rect = svg.getBoundingClientRect()
+  if (!rect.width) return null
+  const x = ((event.clientX - rect.left) / rect.width) * width
+  return (x - pad.left) / plotWidth
+}
+
+function columnForPointer(event: PointerEvent, allowOutside = false): number | null {
+  const ratio = pointerRatio(event)
+  if (ratio == null) return null
+  if (!allowOutside && (ratio < 0 || ratio > 1)) return null
+  return Math.min(columns - 1, Math.max(0, Math.floor(ratio * columns)))
+}
+
 const geometry = computed(() => {
-  const points = props.points
+  const points = visiblePoints.value
   const first = points[0]
   const last = points.at(-1)
   if (!first || !last) return null
 
+  let visiblePeak = first
+  let visiblePeakIndex = 0
+  for (let index = 1; index < points.length; index++) {
+    const point = points[index]
+    if (point && point.v > visiblePeak.v) {
+      visiblePeak = point
+      visiblePeakIndex = index
+    }
+  }
+
   const startMs = Date.parse(`${first.d}T00:00:00Z`)
   const endMs = Date.parse(`${last.d}T00:00:00Z`)
-  const maxValue = niceMax(Math.max(props.peak?.v ?? 0, 1))
+  const maxValue = niceMax(Math.max(visiblePeak.v, 1))
   const rowForValue = (value: number): number => {
     const row = Math.round((value / maxValue) * rows - 0.5)
     return Math.min(rows - 1, Math.max(0, row))
@@ -122,7 +192,6 @@ const geometry = computed(() => {
 
   const fillDots: Dot[] = []
   const lineDots: Dot[] = []
-  const tiers = [0.16, 0.28, 0.36, 0.46, 0.58]
   let previousRow: number | null = null
 
   for (let column = 0; column < columns; column++) {
@@ -156,12 +225,11 @@ const geometry = computed(() => {
       const valueFraction = (row + 0.5) / rows
       const density = 0.42 + valueFraction * 0.3
       if (speckle(column, row) < density) {
-        const tierIndex = Math.min(tiers.length - 1, Math.floor(valueFraction * tiers.length))
         fillDots.push({
           x,
           y: yOfRow(row),
           size: 2.1,
-          opacity: tiers[tierIndex] ?? 0.42,
+          opacity: 0.16 + valueFraction * 0.42,
         })
       }
     }
@@ -189,35 +257,26 @@ const geometry = computed(() => {
   }
 
   const markers: Marker[] = []
-  if (props.showPeak && props.peak) {
-    const index = Math.max(
-      0,
-      points.findIndex(point => point.d === props.peak?.d),
-    )
-    const column = columnForIndex(index)
+  if (props.showPeak) {
+    const column = columnForIndex(visiblePeakIndex)
     markers.push(
       markerFor(
         xOfColumn(column),
-        yOfRow(rowForValue(props.peak.v)),
-        `${props.peak.v} · ${formatDay(props.peak.d)}`,
+        yOfRow(rowForValue(visiblePeak.v)),
+        `${visiblePeak.v} · ${formatDay(visiblePeak.d)}`,
         false,
       ),
     )
   }
 
-  const samePoint =
-    props.peak && props.end && props.peak.d === props.end.d && props.peak.v === props.end.v
-  if (props.showEnd && props.end && !samePoint) {
-    const index = Math.max(
-      0,
-      points.findIndex(point => point.d === props.end?.d),
-    )
-    const column = columnForIndex(index)
+  const samePoint = visiblePeak.d === last.d && visiblePeak.v === last.v
+  if (props.showEnd && !samePoint) {
+    const column = columnForIndex(points.length - 1)
     markers.push(
       markerFor(
         xOfColumn(column),
-        yOfRow(rowForValue(props.end.v)),
-        `${props.end.v} · ${formatDay(props.end.d)}`,
+        yOfRow(rowForValue(last.v)),
+        `${last.v} · ${formatDay(last.d)}`,
         true,
       ),
     )
@@ -238,27 +297,100 @@ const geometry = computed(() => {
   return { ticks, years, gridDots, fillDots, lineDots, markers, hover }
 })
 
-function handlePointerMove(event: PointerEvent): void {
-  if (!props.points.length) return
+function applyZoom(minColumn: number, maxColumn: number): void {
+  const points = visiblePoints.value
+  const length = points.length
+  if (length < 2) return
+
+  let startOffset: number
+  let endOffset: number
+  if (length >= columns) {
+    startOffset = Math.min(length - 1, Math.floor((minColumn / columns) * length))
+    endOffset = Math.min(
+      length - 1,
+      Math.max(startOffset, Math.ceil(((maxColumn + 1) / columns) * length) - 1),
+    )
+  } else {
+    startOffset = Math.min(
+      length - 1,
+      Math.max(0, Math.round(((minColumn + 0.5) / columns) * (length - 1))),
+    )
+    endOffset = Math.min(
+      length - 1,
+      Math.max(startOffset, Math.round(((maxColumn + 0.5) / columns) * (length - 1))),
+    )
+  }
+  if (endOffset <= startOffset) return
+
+  const base = viewStart.value ?? 0
+  viewStart.value = base + startOffset
+  viewEnd.value = base + endOffset
+  hoveredIndex.value = null
+}
+
+function handlePointerDown(event: PointerEvent): void {
+  if (event.button !== 0) return
+  const column = columnForPointer(event)
+  if (column == null) return
+  event.preventDefault()
   const svg = event.currentTarget as SVGSVGElement | null
-  if (!svg) return
-  const rect = svg.getBoundingClientRect()
-  if (!rect.width) return
-  const x = ((event.clientX - rect.left) / rect.width) * width
-  const ratio = (x - pad.left) / plotWidth
-  if (ratio < 0 || ratio > 1) {
+  svg?.setPointerCapture?.(event.pointerId)
+  drag.value = { startColumn: column, currentColumn: column }
+  hoveredIndex.value = null
+}
+
+function handlePointerMove(event: PointerEvent): void {
+  const points = visiblePoints.value
+  if (!points.length) return
+  if (drag.value) {
+    const leadingColumn = columnForPointer(event, true)
+    if (leadingColumn != null) {
+      drag.value = { ...drag.value, currentColumn: leadingColumn }
+    }
+    return
+  }
+  const column = columnForPointer(event)
+  if (column == null) {
     hoveredIndex.value = null
     return
   }
-  const index = Math.min(
-    props.points.length - 1,
-    Math.max(0, Math.round(ratio * (props.points.length - 1))),
+  const ratio = pointerRatio(event)
+  if (ratio == null) return
+  hoveredIndex.value = Math.min(
+    points.length - 1,
+    Math.max(0, Math.round(ratio * (points.length - 1))),
   )
-  hoveredIndex.value = index
 }
 
-function clearHover(): void {
-  hoveredIndex.value = null
+function handlePointerUp(event: PointerEvent): void {
+  const state = drag.value
+  if (!state) return
+  const column = columnForPointer(event, true)
+  drag.value = null
+  const svg = event.currentTarget as SVGSVGElement | null
+  try {
+    svg?.releasePointerCapture?.(event.pointerId)
+  } catch {
+    // Pointer capture may already be released by the browser.
+  }
+  if (column == null) return
+  const minColumn = Math.min(state.startColumn, column)
+  const maxColumn = Math.max(state.startColumn, column)
+  if (maxColumn <= minColumn) return
+  applyZoom(minColumn, maxColumn)
+}
+
+function handlePointerCancel(): void {
+  drag.value = null
+}
+
+function handlePointerLeave(): void {
+  if (!drag.value) hoveredIndex.value = null
+}
+
+function handleDoubleClick(event: MouseEvent): void {
+  event.preventDefault()
+  resetZoom()
 }
 </script>
 
@@ -274,8 +406,12 @@ function clearHover(): void {
       preserveAspectRatio="xMidYMid meet"
       role="img"
       :aria-label="label"
+      @pointerdown="handlePointerDown"
       @pointermove="handlePointerMove"
-      @pointerleave="clearHover"
+      @pointerup="handlePointerUp"
+      @pointercancel="handlePointerCancel"
+      @pointerleave="handlePointerLeave"
+      @dblclick="handleDoubleClick"
     >
       <g class="grid-dots">
         <rect
@@ -313,6 +449,15 @@ function clearHover(): void {
           class="line-dot"
         />
       </g>
+
+      <rect
+        v-if="selection"
+        :x="selection.x"
+        :y="pad.top"
+        :width="selection.width"
+        :height="plotHeight"
+        class="selection-box"
+      />
 
       <g>
         <template
@@ -423,11 +568,22 @@ function clearHover(): void {
         </text>
       </g>
     </svg>
+
+    <button
+      v-if="isZoomed"
+      type="button"
+      class="chart-reset"
+      @click="resetZoom"
+    >
+      Reset zoom
+    </button>
+    <div class="chart-hint">Drag to zoom · double-click to reset</div>
   </div>
 </template>
 
 <style scoped>
 .chart {
+  position: relative;
   width: 100%;
   min-width: 0;
 }
@@ -445,7 +601,9 @@ function clearHover(): void {
   width: 100%;
   height: auto;
   overflow: visible;
+  cursor: crosshair;
   touch-action: none;
+  user-select: none;
 }
 
 .grid-dot {
@@ -453,13 +611,32 @@ function clearHover(): void {
   opacity: 0.28;
 }
 
-.fill-dot {
+.fill-dots,
+.line-dots {
   fill: var(--chart-accent);
+  animation: dot-tint 9s ease-in-out infinite alternate;
 }
 
 .line-dot {
-  fill: var(--chart-accent);
   opacity: 0.95;
+}
+
+@keyframes dot-tint {
+  0% {
+    fill: var(--chart-accent);
+  }
+
+  100% {
+    fill: color-mix(in srgb, var(--chart-accent) 72%, var(--ui-fg));
+  }
+}
+
+.selection-box {
+  fill: color-mix(in srgb, var(--chart-accent) 14%, transparent);
+  stroke: var(--chart-accent);
+  stroke-dasharray: 2 3;
+  stroke-width: 1;
+  pointer-events: none;
 }
 
 .axis-text {
@@ -507,5 +684,38 @@ function clearHover(): void {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+}
+
+.chart-reset {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  padding: 0.25em 0.6em;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-radius);
+  background: color-mix(in srgb, var(--ui-bg) 88%, transparent);
+  color: var(--ui-fg);
+  cursor: pointer;
+  font-family: var(--ui-font-meta);
+  font-size: 0.7rem;
+}
+
+.chart-reset:hover {
+  border-color: var(--ui-fg);
+}
+
+.chart-hint {
+  margin-top: 0.35rem;
+  color: var(--ui-muted);
+  font-family: var(--ui-font-meta);
+  font-size: 0.68rem;
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill-dots,
+  .line-dots {
+    animation: none;
+  }
 }
 </style>
