@@ -52,6 +52,16 @@ const viewStart = ref<number | null>(null)
 const viewEnd = ref<number | null>(null)
 const hoveredIndex = ref<number | null>(null)
 const drag = ref<DragState | null>(null)
+const phaseDurations = [3.4, 4.1, 4.7, 5.3, 5.9, 6.7, 7.3, 7.9, 8.3, 8.9, 9.7, 10.3]
+
+function phaseStyle(phase: number): Record<string, string> {
+  const duration = phaseDurations[phase % phaseDurations.length] ?? 5.3
+  const delay = -((phase * 0.41 + (phase % 3) * 0.17) % duration)
+  return {
+    animationDuration: `${duration}s`,
+    animationDelay: `${delay.toFixed(2)}s`,
+  }
+}
 
 const visiblePoints = computed(() => {
   const points = props.points
@@ -232,7 +242,7 @@ const geometry = computed(() => {
           x,
           y: yOfRow(row),
           size: 2.1,
-          opacity: 0.16 + valueFraction * 0.42,
+          opacity: 0.3 + valueFraction * 0.36,
         })
       }
     }
@@ -434,7 +444,7 @@ function handleDoubleClick(event: MouseEvent): void {
         v-for="(group, phase) in geometry.fillGroups"
         :key="`fill-${phase}`"
         class="fill-dots"
-        :style="{ animationDelay: `${-(phase * 0.35)}s` }"
+        :style="phaseStyle(phase)"
       >
         <rect
           v-for="(dot, index) in group"
@@ -452,7 +462,7 @@ function handleDoubleClick(event: MouseEvent): void {
         v-for="(group, phase) in geometry.lineGroups"
         :key="`line-${phase}`"
         class="line-dots"
-        :style="{ animationDelay: `${-(phase * 0.35)}s` }"
+        :style="phaseStyle(phase)"
       >
         <rect
           v-for="(dot, index) in group"
@@ -629,11 +639,14 @@ function handleDoubleClick(event: MouseEvent): void {
 .fill-dots,
 .line-dots {
   fill: var(--chart-accent);
-  animation: dot-shimmer 4.2s ease-in-out infinite alternate;
+  animation-name: dot-shimmer;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
 }
 
 .line-dot {
-  opacity: 0.95;
+  opacity: 0.86;
 }
 
 @keyframes dot-shimmer {
