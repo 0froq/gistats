@@ -190,8 +190,9 @@ const geometry = computed(() => {
     }
   }
 
-  const fillDots: Dot[] = []
-  const lineDots: Dot[] = []
+  const phaseCount = 12
+  const fillGroups: Dot[][] = Array.from({ length: phaseCount }, () => [])
+  const lineGroups: Dot[][] = Array.from({ length: phaseCount }, () => [])
   let previousRow: number | null = null
 
   for (let column = 0; column < columns; column++) {
@@ -225,7 +226,9 @@ const geometry = computed(() => {
       const valueFraction = (row + 0.5) / rows
       const density = 0.42 + valueFraction * 0.3
       if (speckle(column, row) < density) {
-        fillDots.push({
+        const phase =
+          (column * 7 + row * 11 + Math.floor(speckle(column, row) * phaseCount)) % phaseCount
+        fillGroups[phase]?.push({
           x,
           y: yOfRow(row),
           size: 2.1,
@@ -237,7 +240,9 @@ const geometry = computed(() => {
     const fromRow = previousRow == null ? lineRow : Math.min(previousRow, lineRow)
     const toRow = previousRow == null ? lineRow : Math.max(previousRow, lineRow)
     for (let row = fromRow; row <= toRow; row++) {
-      lineDots.push({
+      const phase =
+        (column * 5 + row * 3 + Math.floor(speckle(column + 7, row + 3) * phaseCount)) % phaseCount
+      lineGroups[phase]?.push({
         x,
         y: yOfRow(row),
         size: 2.6,
@@ -294,7 +299,7 @@ const geometry = computed(() => {
         )
       : null
 
-  return { ticks, years, gridDots, fillDots, lineDots, markers, hover }
+  return { ticks, years, gridDots, fillGroups, lineGroups, markers, hover }
 })
 
 function applyZoom(minColumn: number, maxColumn: number): void {
@@ -425,9 +430,14 @@ function handleDoubleClick(event: MouseEvent): void {
         />
       </g>
 
-      <g class="fill-dots">
+      <g
+        v-for="(group, phase) in geometry.fillGroups"
+        :key="`fill-${phase}`"
+        class="fill-dots"
+        :style="{ animationDelay: `${-(phase * 0.35)}s` }"
+      >
         <rect
-          v-for="(dot, index) in geometry.fillDots"
+          v-for="(dot, index) in group"
           :key="index"
           :x="dot.x - dot.size / 2"
           :y="dot.y - dot.size / 2"
@@ -438,9 +448,14 @@ function handleDoubleClick(event: MouseEvent): void {
         />
       </g>
 
-      <g class="line-dots">
+      <g
+        v-for="(group, phase) in geometry.lineGroups"
+        :key="`line-${phase}`"
+        class="line-dots"
+        :style="{ animationDelay: `${-(phase * 0.35)}s` }"
+      >
         <rect
-          v-for="(dot, index) in geometry.lineDots"
+          v-for="(dot, index) in group"
           :key="index"
           :x="dot.x - dot.size / 2"
           :y="dot.y - dot.size / 2"
@@ -614,20 +629,24 @@ function handleDoubleClick(event: MouseEvent): void {
 .fill-dots,
 .line-dots {
   fill: var(--chart-accent);
-  animation: dot-tint 9s ease-in-out infinite alternate;
+  animation: dot-shimmer 4.2s ease-in-out infinite alternate;
 }
 
 .line-dot {
   opacity: 0.95;
 }
 
-@keyframes dot-tint {
+@keyframes dot-shimmer {
   0% {
+    fill: color-mix(in srgb, var(--chart-accent) 62%, var(--ui-fg));
+  }
+
+  50% {
     fill: var(--chart-accent);
   }
 
   100% {
-    fill: color-mix(in srgb, var(--chart-accent) 72%, var(--ui-fg));
+    fill: color-mix(in srgb, var(--chart-accent) 68%, var(--ui-bg));
   }
 }
 
