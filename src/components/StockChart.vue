@@ -152,11 +152,13 @@ function markerFor(x: number, y: number, label: string, preferLeft: boolean): Ma
 
 function pointerRatio(event: PointerEvent): number | null {
   const svg = event.currentTarget as SVGSVGElement | null
-  if (!svg) return null
-  const rect = svg.getBoundingClientRect()
-  if (!rect.width) return null
-  const x = ((event.clientX - rect.left) / rect.width) * width
-  return (x - pad.left) / plotWidth
+  const matrix = svg?.getScreenCTM?.()
+  if (!svg || !matrix) return null
+  const point = svg.createSVGPoint()
+  point.x = event.clientX
+  point.y = event.clientY
+  const local = point.matrixTransform(matrix.inverse())
+  return (local.x - pad.left) / plotWidth
 }
 
 function columnForPointer(event: PointerEvent, allowOutside = false): number | null {
@@ -639,6 +641,10 @@ function handleDoubleClick(event: MouseEvent): void {
   cursor: crosshair;
   touch-action: none;
   user-select: none;
+}
+
+.chart-canvas * {
+  pointer-events: none;
 }
 
 .grid-dots,
