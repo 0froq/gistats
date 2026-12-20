@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatDay, niceMax } from '../lib/format'
 import type { DailyPoint } from '../types'
 
@@ -24,7 +24,7 @@ interface Marker {
 
 interface DotLayer {
   opacity: number
-  d: string
+  coords: number[]
 }
 
 interface DragState {
@@ -50,21 +50,19 @@ const fillDotSize = 1.8
 const lineDotSize = 2.2
 const guideDotSize = 1.8
 const fillTierOpacities = [0.58, 0.44, 0.3, 0.18, 0.09] as const
+const lineDotOpacity = 0.8
 
 const viewStart = ref<number | null>(null)
 const viewEnd = ref<number | null>(null)
 const hoveredColumn = ref<number | null>(null)
 const drag = ref<DragState | null>(null)
+const canvasRef = ref<HTMLCanvasElement | null>(null)
 const phaseCount = 36
-
-function phaseStyle(phase: number): Record<string, string> {
-  const duration = 4.5 + speckle(phase, 17) * 5.5
-  const delay = -(speckle(phase, 41) * duration)
-  return {
-    animationDuration: `${duration.toFixed(3)}s`,
-    animationDelay: `${delay.toFixed(3)}s`,
-  }
-}
+const shimmerDurations = Array.from(
+  { length: phaseCount },
+  (_, phase) => 4.5 + speckle(phase, 17) * 5.5,
+)
+const shimmerOffsets = Array.from({ length: phaseCount }, (_, phase) => speckle(phase, 41))
 
 const visiblePoints = computed(() => {
   const points = props.points
@@ -108,13 +106,6 @@ function fillTier(depth: number): { layer: number; density: number } {
   if (depth <= 13) return { layer: 2, density: 0.52 }
   if (depth <= 19) return { layer: 3, density: 0.3 }
   return { layer: 4, density: 0.14 }
-}
-
-function squareSegment(x: number, y: number, size: number): string {
-  const half = size / 2
-  const left = Math.round((x - half) * 100) / 100
-  const top = Math.round((y - half) * 100) / 100
-  return `M${left} ${top}h${size}v${size}h-${size}z`
 }
 
 function speckle(column: number, row: number): number {
@@ -215,13 +206,13 @@ const geometry = computed(() => {
     years.push({ year, x: xOfColumn(column), column })
   }
 
-  const gridParts: string[] = []
+  const gridCoords: number[] = []
   const seenGrid = new Set<string>()
   const pushGridDot = (x: number, y: number): void => {
     const key = `${x.toFixed(2)},${y.toFixed(2)}`
     if (seenGrid.has(key)) return
     seenGrid.add(key)
-    gridParts.push(squareSegment(x, y, gridDotSize))
+    gridCoords.push(x, y)
   }
   for (const tick of ticks) {
     for (let column = 0; column < columns; column += 4) {
@@ -234,10 +225,10 @@ const geometry = computed(() => {
     }
   }
 
-  const fillParts: string[][][] = Array.from({ length: phaseCount }, () =>
+  const fillCoords: number[][][] = Array.from({ length: phaseCount }, () =>
     fillTierOpacities.map(() => []),
   )
-  const lineParts: string[][] = Array.from({ length: phaseCount }, () => [])
+  const lineCoords: number[][] = Array.from({ length: phaseCount }, () => [])
   let previousRow: number | null = null
 
   for (let column = 0; column < columns; column++) {
@@ -274,7 +265,7 @@ const geometry = computed(() => {
         const phase =
           (column * 7 + row * 11 + Math.floor(speckle(column + 11, row + 7) * phaseCount)) %
           phaseCount
-        fillParts[phase]?.[tier.layer]?.push(squareSegment(x, yOfRow(row), fillDotSize))
+        fillCoords[phase]?.[tier.layer]?.push(x, yOfRow(row))
       }
     }
 
@@ -283,18 +274,17 @@ const geometry = computed(() => {
     for (let row = fromRow; row <= toRow; row++) {
       const phase =
         (column * 5 + row * 3 + Math.floor(speckle(column + 7, row + 3) * phaseCount)) % phaseCount
-      lineParts[phase]?.push(squareSegment(x, yOfRow(row), lineDotSize))
+      lineCoords[phase]?.push(x, yOfRow(row))
     }
     previousRow = lineRow
   }
 
-  const gridPath = gridParts.join('')
-  const fillGroups: DotLayer[][] = fillParts.map(layers =>
+  const fillGroups: DotLayer[][] = fillCoords.map(layers =>
     layers
-      .map((parts, layer) => ({ opacity: fillTierOpacities[layer] ?? 0, d: parts.join('') }))
-      .filter(layer => layer.d.length > 0),
+      .map((coords, layer) => ({ opacity: fillTierOpacities[layer] ?? 0, coords }))
+      .filter(layer => layer.coords.length > 0),
   )
-  const lineGroups = lineParts.map(parts => parts.join(''))
+  const lineGroups = lineCoords
 
   const markers: Marker[] = []
   if (props.showPeak) {
@@ -322,7 +312,7 @@ const geometry = computed(() => {
     )
   }
 
-  return { ticks, years, gridPath, fillGroups, lineGroups, markers, maxValue }
+  return { ticks, years, gridCoords, fillGroups, lineGroups, markers, maxValue }
 })
 
 const hover = computed<Marker | null>(() => {
@@ -338,6 +328,176 @@ const hover = computed<Marker | null>(() => {
     `${point.v} · ${formatDay(point.d)}`,
     column > columns / 2,
   )
+})
+
+let dotColor = '#f2f0ea'
+let animationFrame = 0
+let lastPaint = 0
+let reduceMotion = false
+let resizeObserver: ResizeObserver | null = null
+let themeObserver: MutationObserver | null = null
+let motionQuery: MediaQueryList | null = null
+const paintInterval = 66
+
+function shimmerValue(phase: number, seconds: number): number {
+  const duration = shimmerDurations[phase] ?? 6
+  const offset = shimmerOffsets[phase] ?? 0
+  const cycle = (seconds / duration + offset) % 2
+  const triangle = 1 - Math.abs(cycle - 1)
+  return triangle * triangle * (3 - 2 * triangle)
+}
+
+function readDotColor(): void {
+  const canvas = canvasRef.value
+  if (!canvas) return
+  dotColor = getComputedStyle(canvas).color || '#f2f0ea'
+}
+
+function paintDots(now: number): void {
+  const canvas = canvasRef.value
+  const geo = geometry.value
+  const ctx = canvas?.getContext('2d')
+  if (!canvas || !ctx || !geo || !canvas.width || !canvas.height) return
+  const scaleX = canvas.width / width
+  const scaleY = canvas.height / height
+  const seconds = now / 1000
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.fillStyle = dotColor
+
+  const gridWidth = Math.max(1, Math.round(gridDotSize * scaleX))
+  const gridHeight = Math.max(1, Math.round(gridDotSize * scaleY))
+  ctx.globalAlpha = 0.126
+  for (let index = 0; index < geo.gridCoords.length; index += 2) {
+    ctx.fillRect(
+      Math.round(geo.gridCoords[index]! * scaleX - gridWidth / 2),
+      Math.round(geo.gridCoords[index + 1]! * scaleY - gridHeight / 2),
+      gridWidth,
+      gridHeight,
+    )
+  }
+
+  const fillWidth = Math.max(1, Math.round(fillDotSize * scaleX))
+  const fillHeight = Math.max(1, Math.round(fillDotSize * scaleY))
+  for (let phase = 0; phase < geo.fillGroups.length; phase++) {
+    const layers = geo.fillGroups[phase]
+    if (!layers?.length) continue
+    const pulse = reduceMotion ? 1 : shimmerValue(phase, seconds)
+    const shimmer = 0.12 + 0.88 * pulse
+    for (const layer of layers) {
+      ctx.globalAlpha = shimmer * layer.opacity
+      const coords = layer.coords
+      for (let index = 0; index < coords.length; index += 2) {
+        ctx.fillRect(
+          Math.round(coords[index]! * scaleX - fillWidth / 2),
+          Math.round(coords[index + 1]! * scaleY - fillHeight / 2),
+          fillWidth,
+          fillHeight,
+        )
+      }
+    }
+  }
+
+  const lineWidth = Math.max(1, Math.round(lineDotSize * scaleX))
+  const lineHeight = Math.max(1, Math.round(lineDotSize * scaleY))
+  for (let phase = 0; phase < geo.lineGroups.length; phase++) {
+    const coords = geo.lineGroups[phase]
+    if (!coords?.length) continue
+    const pulse = reduceMotion ? 1 : shimmerValue(phase, seconds)
+    ctx.globalAlpha = (0.3 + 0.7 * pulse) * lineDotOpacity
+    for (let index = 0; index < coords.length; index += 2) {
+      ctx.fillRect(
+        Math.round(coords[index]! * scaleX - lineWidth / 2),
+        Math.round(coords[index + 1]! * scaleY - lineHeight / 2),
+        lineWidth,
+        lineHeight,
+      )
+    }
+  }
+  ctx.globalAlpha = 1
+}
+
+function sizeCanvas(): void {
+  const canvas = canvasRef.value
+  if (!canvas) return
+  const rect = canvas.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return
+  const ratio = window.devicePixelRatio || 1
+  const maxDimension = 4096
+  const scale = Math.min(ratio, maxDimension / Math.max(rect.width, rect.height))
+  const pixelWidth = Math.max(1, Math.round(rect.width * scale))
+  const pixelHeight = Math.max(1, Math.round(rect.height * scale))
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth
+    canvas.height = pixelHeight
+  }
+  readDotColor()
+  paintDots(performance.now())
+}
+
+function frame(now: number): void {
+  animationFrame = 0
+  if (reduceMotion) return
+  if (now - lastPaint >= paintInterval) {
+    lastPaint = now
+    paintDots(now)
+  }
+  animationFrame = requestAnimationFrame(frame)
+}
+
+function startLoop(): void {
+  if (reduceMotion || animationFrame) return
+  animationFrame = requestAnimationFrame(frame)
+}
+
+function stopLoop(): void {
+  if (animationFrame) {
+    cancelAnimationFrame(animationFrame)
+    animationFrame = 0
+  }
+}
+
+function handleThemeChange(): void {
+  readDotColor()
+  paintDots(performance.now())
+}
+
+function handleMotionChange(event: MediaQueryListEvent): void {
+  reduceMotion = event.matches
+  if (reduceMotion) {
+    stopLoop()
+    paintDots(performance.now())
+    return
+  }
+  lastPaint = 0
+  startLoop()
+}
+
+watch(geometry, () => paintDots(performance.now()))
+
+onMounted(() => {
+  const canvas = canvasRef.value
+  if (!canvas) return
+  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  reduceMotion = motionQuery.matches
+  motionQuery.addEventListener?.('change', handleMotionChange)
+  resizeObserver = new ResizeObserver(() => sizeCanvas())
+  resizeObserver.observe(canvas)
+  themeObserver = new MutationObserver(handleThemeChange)
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme', 'class', 'style'],
+  })
+  sizeCanvas()
+  lastPaint = performance.now()
+  if (!reduceMotion) startLoop()
+})
+
+onBeforeUnmount(() => {
+  stopLoop()
+  resizeObserver?.disconnect()
+  themeObserver?.disconnect()
+  motionQuery?.removeEventListener?.('change', handleMotionChange)
 })
 
 function applyZoom(minColumn: number, maxColumn: number): void {
@@ -437,174 +597,145 @@ function handleDoubleClick(event: MouseEvent): void {
     class="chart"
     :class="`chart--${tone}`"
   >
-    <svg
-      v-if="geometry"
-      class="chart-canvas"
-      :viewBox="`0 0 ${width} ${height}`"
-      preserveAspectRatio="xMidYMid meet"
-      role="img"
-      :aria-label="label"
-      @pointerdown="handlePointerDown"
-      @pointermove="handlePointerMove"
-      @pointerup="handlePointerUp"
-      @pointercancel="handlePointerCancel"
-      @pointerleave="handlePointerLeave"
-      @dblclick="handleDoubleClick"
-    >
-      <g class="grid-dots">
-        <path
-          v-if="geometry.gridPath"
-          :d="geometry.gridPath"
-          class="grid-dot"
-        />
-      </g>
-
-      <g
-        v-for="(group, phase) in geometry.fillGroups"
-        :key="`fill-${phase}`"
-        class="fill-dots"
-        :style="phaseStyle(phase)"
-      >
-        <path
-          v-for="layer in group"
-          :key="layer.opacity"
-          :d="layer.d"
-          :fill-opacity="layer.opacity"
-          class="fill-dot"
-        />
-      </g>
-
-      <g
-        v-for="(group, phase) in geometry.lineGroups"
-        :key="`line-${phase}`"
-        class="line-dots"
-        :style="phaseStyle(phase)"
-      >
-        <path
-          v-if="group"
-          :d="group"
-          class="line-dot"
-        />
-      </g>
-
-      <rect
-        v-if="selection"
-        :x="selection.x"
-        :y="pad.top"
-        :width="selection.width"
-        :height="plotHeight"
-        class="selection-box"
+    <div class="chart-stage">
+      <canvas
+        ref="canvasRef"
+        class="chart-dots"
+        aria-hidden="true"
       />
-
-      <g>
-        <template
-          v-for="tick in geometry.ticks"
-          :key="tick.value"
-        >
-          <text
-            :x="pad.left - 12"
-            :y="tick.y + 4"
-            text-anchor="end"
-            class="axis-text"
-          >
-            {{ tick.value }}
-          </text>
-        </template>
-        <template
-          v-for="year in geometry.years"
-          :key="year.year"
-        >
-          <text
-            :x="year.x"
-            :y="height - 14"
-            text-anchor="middle"
-            class="axis-text"
-          >
-            {{ year.year }}
-          </text>
-        </template>
-      </g>
-
-      <g
-        v-for="marker in geometry.markers"
-        :key="marker.label"
+      <svg
+        v-if="geometry"
+        class="chart-canvas"
+        :viewBox="`0 0 ${width} ${height}`"
+        preserveAspectRatio="xMidYMid meet"
+        role="img"
+        :aria-label="label"
+        @pointerdown="handlePointerDown"
+        @pointermove="handlePointerMove"
+        @pointerup="handlePointerUp"
+        @pointercancel="handlePointerCancel"
+        @pointerleave="handlePointerLeave"
+        @dblclick="handleDoubleClick"
       >
-        <line
-          :x1="marker.x"
-          :y1="yOfRow(rows - 1) - guideDotSize / 2"
-          :x2="marker.x"
-          :y2="yOfRow(0) + guideDotSize / 2"
-          class="marker-line"
-        />
-        <circle
-          :cx="marker.x"
-          :cy="marker.y"
-          r="4"
-          class="dot"
-        />
-        <circle
-          :cx="marker.x"
-          :cy="marker.y"
-          r="1.8"
-          class="dot-core"
-        />
         <rect
-          :x="marker.boxX"
-          :y="marker.boxY"
-          :width="marker.boxWidth"
-          height="22"
-          rx="2"
-          class="label-bg"
+          v-if="selection"
+          :x="selection.x"
+          :y="pad.top"
+          :width="selection.width"
+          :height="plotHeight"
+          class="selection-box"
         />
-        <text
-          :x="marker.boxX + marker.boxWidth / 2"
-          :y="marker.boxY + 15"
-          text-anchor="middle"
-          class="label-text"
-        >
-          {{ marker.label }}
-        </text>
-      </g>
 
-      <g v-if="hover">
-        <line
-          :x1="hover.x"
-          :y1="yOfRow(rows - 1) - guideDotSize / 2"
-          :x2="hover.x"
-          :y2="yOfRow(0) + guideDotSize / 2"
-          class="hover-line"
-        />
-        <line
-          :x1="xOfColumn(0) - guideDotSize / 2"
-          :y1="hover.y"
-          :x2="xOfColumn(columns - 1) + guideDotSize / 2"
-          :y2="hover.y"
-          class="hover-line"
-        />
-        <circle
-          :cx="hover.x"
-          :cy="hover.y"
-          r="3.5"
-          class="hover-dot"
-        />
-        <rect
-          :x="hover.boxX"
-          :y="hover.boxY"
-          :width="hover.boxWidth"
-          height="22"
-          rx="2"
-          class="label-bg label-bg--hover"
-        />
-        <text
-          :x="hover.boxX + hover.boxWidth / 2"
-          :y="hover.boxY + 15"
-          text-anchor="middle"
-          class="label-text"
+        <g>
+          <template
+            v-for="tick in geometry.ticks"
+            :key="tick.value"
+          >
+            <text
+              :x="pad.left - 12"
+              :y="tick.y + 4"
+              text-anchor="end"
+              class="axis-text"
+            >
+              {{ tick.value }}
+            </text>
+          </template>
+          <template
+            v-for="year in geometry.years"
+            :key="year.year"
+          >
+            <text
+              :x="year.x"
+              :y="height - 14"
+              text-anchor="middle"
+              class="axis-text"
+            >
+              {{ year.year }}
+            </text>
+          </template>
+        </g>
+
+        <g
+          v-for="marker in geometry.markers"
+          :key="marker.label"
         >
-          {{ hover.label }}
-        </text>
-      </g>
-    </svg>
+          <line
+            :x1="marker.x"
+            :y1="yOfRow(rows - 1) - guideDotSize / 2"
+            :x2="marker.x"
+            :y2="yOfRow(0) + guideDotSize / 2"
+            class="marker-line"
+          />
+          <circle
+            :cx="marker.x"
+            :cy="marker.y"
+            r="4"
+            class="dot"
+          />
+          <circle
+            :cx="marker.x"
+            :cy="marker.y"
+            r="1.8"
+            class="dot-core"
+          />
+          <rect
+            :x="marker.boxX"
+            :y="marker.boxY"
+            :width="marker.boxWidth"
+            height="22"
+            rx="2"
+            class="label-bg"
+          />
+          <text
+            :x="marker.boxX + marker.boxWidth / 2"
+            :y="marker.boxY + 15"
+            text-anchor="middle"
+            class="label-text"
+          >
+            {{ marker.label }}
+          </text>
+        </g>
+
+        <g v-if="hover">
+          <line
+            :x1="hover.x"
+            :y1="yOfRow(rows - 1) - guideDotSize / 2"
+            :x2="hover.x"
+            :y2="yOfRow(0) + guideDotSize / 2"
+            class="hover-line"
+          />
+          <line
+            :x1="xOfColumn(0) - guideDotSize / 2"
+            :y1="hover.y"
+            :x2="xOfColumn(columns - 1) + guideDotSize / 2"
+            :y2="hover.y"
+            class="hover-line"
+          />
+          <circle
+            :cx="hover.x"
+            :cy="hover.y"
+            r="3.5"
+            class="hover-dot"
+          />
+          <rect
+            :x="hover.boxX"
+            :y="hover.boxY"
+            :width="hover.boxWidth"
+            height="22"
+            rx="2"
+            class="label-bg label-bg--hover"
+          />
+          <text
+            :x="hover.boxX + hover.boxWidth / 2"
+            :y="hover.boxY + 15"
+            text-anchor="middle"
+            class="label-text"
+          >
+            {{ hover.label }}
+          </text>
+        </g>
+      </svg>
+    </div>
 
     <button
       v-if="isZoomed"
@@ -633,7 +764,26 @@ function handleDoubleClick(event: MouseEvent): void {
   --chart-accent: var(--ui-info);
 }
 
+.chart-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1000 / 420;
+}
+
+.chart-dots {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: var(--ui-fg);
+  pointer-events: none;
+}
+
 .chart-canvas {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: auto;
@@ -645,65 +795,6 @@ function handleDoubleClick(event: MouseEvent): void {
 
 .chart-canvas * {
   pointer-events: none;
-}
-
-.grid-dots,
-.fill-dots,
-.line-dots {
-  shape-rendering: crispEdges;
-}
-
-.grid-dot {
-  fill: var(--ui-line-strong);
-  opacity: 0.28;
-}
-
-.fill-dots,
-.line-dots {
-  fill: var(--ui-fg);
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-  animation-direction: alternate;
-}
-
-.fill-dots {
-  animation-name: fill-shimmer;
-}
-
-.line-dots {
-  animation-name: line-shimmer;
-}
-
-.line-dot {
-  opacity: 0.8;
-}
-
-@keyframes fill-shimmer {
-  0% {
-    opacity: 0.12;
-  }
-
-  50% {
-    opacity: 1;
-  }
-
-  100% {
-    opacity: 0.42;
-  }
-}
-
-@keyframes line-shimmer {
-  0% {
-    opacity: 0.3;
-  }
-
-  50% {
-    opacity: 1;
-  }
-
-  100% {
-    opacity: 0.62;
-  }
 }
 
 .selection-box {
@@ -791,12 +882,5 @@ function handleDoubleClick(event: MouseEvent): void {
   font-family: var(--ui-font-meta);
   font-size: 0.68rem;
   text-align: right;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fill-dots,
-  .line-dots {
-    animation: none;
-  }
 }
 </style>
