@@ -55,7 +55,7 @@ const drag = ref<DragState | null>(null)
 const phaseCount = 36
 
 function phaseStyle(phase: number): Record<string, string> {
-  const duration = 4 + speckle(phase, 17) * 6.3
+  const duration = 6.5 + speckle(phase, 17) * 7.5
   const delay = -(speckle(phase, 41) * duration)
   return {
     animationDuration: `${duration.toFixed(3)}s`,
@@ -663,7 +663,7 @@ function handleDoubleClick(event: MouseEvent): void {
 
 @keyframes dot-shimmer {
   0% {
-    opacity: 0.75;
+    opacity: 0.5;
   }
 
   50% {
@@ -671,7 +671,7 @@ function handleDoubleClick(event: MouseEvent): void {
   }
 
   100% {
-    opacity: 0.88;
+    opacity: 0.68;
   }
 }
 
