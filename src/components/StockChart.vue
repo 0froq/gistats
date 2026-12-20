@@ -100,10 +100,10 @@ function resetZoom(): void {
 }
 
 function fillTier(depth: number): { opacity: number; density: number } {
-  if (depth <= 4) return { opacity: 0.52, density: 0.92 }
-  if (depth <= 8) return { opacity: 0.4, density: 0.76 }
-  if (depth <= 13) return { opacity: 0.28, density: 0.52 }
-  if (depth <= 19) return { opacity: 0.17, density: 0.3 }
+  if (depth <= 4) return { opacity: 0.58, density: 0.92 }
+  if (depth <= 8) return { opacity: 0.44, density: 0.76 }
+  if (depth <= 13) return { opacity: 0.3, density: 0.52 }
+  if (depth <= 19) return { opacity: 0.18, density: 0.3 }
   return { opacity: 0.09, density: 0.14 }
 }
 
@@ -665,7 +665,7 @@ function handleDoubleClick(event: MouseEvent): void {
 }
 
 .line-dot {
-  opacity: 0.92;
+  opacity: 0.7;
 }
 
 @keyframes fill-shimmer {
@@ -684,7 +684,7 @@ function handleDoubleClick(event: MouseEvent): void {
 
 @keyframes line-shimmer {
   0% {
-    opacity: 0.75;
+    opacity: 0.3;
   }
 
   50% {
@@ -692,7 +692,7 @@ function handleDoubleClick(event: MouseEvent): void {
   }
 
   100% {
-    opacity: 0.88;
+    opacity: 0.62;
   }
 }
 
