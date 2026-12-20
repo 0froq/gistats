@@ -22,11 +22,9 @@ interface Marker {
   boxWidth: number
 }
 
-interface Dot {
-  x: number
-  y: number
-  size: number
-  opacity?: number
+interface DotLayer {
+  opacity: number
+  d: string
 }
 
 interface DragState {
@@ -47,6 +45,11 @@ const cellHeight = cellSize
 const plotWidth = columns * cellWidth
 const plotHeight = rows * cellHeight
 const baseline = pad.top + plotHeight
+const gridDotSize = 1.4
+const fillDotSize = 1.8
+const lineDotSize = 2.2
+const guideDotSize = 1.8
+const fillTierOpacities = [0.58, 0.44, 0.3, 0.18, 0.09] as const
 
 const viewStart = ref<number | null>(null)
 const viewEnd = ref<number | null>(null)
@@ -99,12 +102,19 @@ function resetZoom(): void {
   drag.value = null
 }
 
-function fillTier(depth: number): { opacity: number; density: number } {
-  if (depth <= 4) return { opacity: 0.58, density: 0.92 }
-  if (depth <= 8) return { opacity: 0.44, density: 0.76 }
-  if (depth <= 13) return { opacity: 0.3, density: 0.52 }
-  if (depth <= 19) return { opacity: 0.18, density: 0.3 }
-  return { opacity: 0.09, density: 0.14 }
+function fillTier(depth: number): { layer: number; density: number } {
+  if (depth <= 4) return { layer: 0, density: 0.92 }
+  if (depth <= 8) return { layer: 1, density: 0.76 }
+  if (depth <= 13) return { layer: 2, density: 0.52 }
+  if (depth <= 19) return { layer: 3, density: 0.3 }
+  return { layer: 4, density: 0.14 }
+}
+
+function squareSegment(x: number, y: number, size: number): string {
+  const half = size / 2
+  const left = Math.round((x - half) * 100) / 100
+  const top = Math.round((y - half) * 100) / 100
+  return `M${left} ${top}h${size}v${size}h-${size}z`
 }
 
 function speckle(column: number, row: number): number {
@@ -123,6 +133,21 @@ function indexForColumn(column: number, length: number): number {
 
 function yOfRow(row: number): number {
   return baseline - (row + 0.5) * cellHeight
+}
+
+function rowForValue(value: number, maxValue: number): number {
+  const row = Math.round((value / maxValue) * rows - 0.5)
+  return Math.min(rows - 1, Math.max(0, row))
+}
+
+function markerFor(x: number, y: number, label: string, preferLeft: boolean): Marker {
+  const boxWidth = Math.max(124, label.length * 7.2)
+  let boxX = preferLeft ? x - boxWidth - 8 : x - boxWidth / 2
+  let boxY = y - 38
+  if (boxX < pad.left) boxX = x + 10
+  if (boxX + boxWidth > width - pad.right) boxX = width - pad.right - boxWidth
+  if (boxY < 4) boxY = y + 14
+  return { label, x, y, boxX, boxY, boxWidth }
 }
 
 function pointerRatio(event: PointerEvent): number | null {
@@ -160,10 +185,6 @@ const geometry = computed(() => {
   const startMs = Date.parse(`${first.d}T00:00:00Z`)
   const endMs = Date.parse(`${last.d}T00:00:00Z`)
   const maxValue = niceMax(Math.max(visiblePeak.v, 1))
-  const rowForValue = (value: number): number => {
-    const row = Math.round((value / maxValue) * rows - 0.5)
-    return Math.min(rows - 1, Math.max(0, row))
-  }
   const columnForTime = (day: string): number => {
     const ratio = (Date.parse(`${day}T00:00:00Z`) - startMs) / Math.max(endMs - startMs, 1)
     const column = Math.round(ratio * columns - 0.5)
@@ -177,7 +198,7 @@ const geometry = computed(() => {
   const steps = maxValue <= 50 ? 5 : 4
   const ticks = Array.from({ length: steps + 1 }, (_, index) => {
     const value = Math.round((maxValue / steps) * index)
-    const row = rowForValue(value)
+    const row = rowForValue(value, maxValue)
     return { value, y: yOfRow(row), row }
   })
 
@@ -192,13 +213,13 @@ const geometry = computed(() => {
     years.push({ year, x: xOfColumn(column), column })
   }
 
-  const gridDots: Dot[] = []
+  const gridParts: string[] = []
   const seenGrid = new Set<string>()
   const pushGridDot = (x: number, y: number): void => {
     const key = `${x.toFixed(2)},${y.toFixed(2)}`
     if (seenGrid.has(key)) return
     seenGrid.add(key)
-    gridDots.push({ x, y, size: 1.4 })
+    gridParts.push(squareSegment(x, y, gridDotSize))
   }
   for (const tick of ticks) {
     for (let column = 0; column < columns; column += 4) {
@@ -211,8 +232,10 @@ const geometry = computed(() => {
     }
   }
 
-  const fillGroups: Dot[][] = Array.from({ length: phaseCount }, () => [])
-  const lineGroups: Dot[][] = Array.from({ length: phaseCount }, () => [])
+  const fillParts: string[][][] = Array.from({ length: phaseCount }, () =>
+    fillTierOpacities.map(() => []),
+  )
+  const lineParts: string[][] = Array.from({ length: phaseCount }, () => [])
   let previousRow: number | null = null
 
   for (let column = 0; column < columns; column++) {
@@ -240,7 +263,7 @@ const geometry = computed(() => {
       if (point.v > maxValueInBucket) maxValueInBucket = point.v
     }
     const x = xOfColumn(column)
-    const lineRow = rowForValue(maxValueInBucket)
+    const lineRow = rowForValue(maxValueInBucket, maxValue)
 
     for (let row = 0; row < lineRow; row++) {
       const depth = lineRow - row
@@ -249,12 +272,7 @@ const geometry = computed(() => {
         const phase =
           (column * 7 + row * 11 + Math.floor(speckle(column + 11, row + 7) * phaseCount)) %
           phaseCount
-        fillGroups[phase]?.push({
-          x,
-          y: yOfRow(row),
-          size: 1.8,
-          opacity: tier.opacity,
-        })
+        fillParts[phase]?.[tier.layer]?.push(squareSegment(x, yOfRow(row), fillDotSize))
       }
     }
 
@@ -263,24 +281,18 @@ const geometry = computed(() => {
     for (let row = fromRow; row <= toRow; row++) {
       const phase =
         (column * 5 + row * 3 + Math.floor(speckle(column + 7, row + 3) * phaseCount)) % phaseCount
-      lineGroups[phase]?.push({
-        x,
-        y: yOfRow(row),
-        size: 2.2,
-      })
+      lineParts[phase]?.push(squareSegment(x, yOfRow(row), lineDotSize))
     }
     previousRow = lineRow
   }
 
-  const markerFor = (x: number, y: number, label: string, preferLeft: boolean): Marker => {
-    const boxWidth = Math.max(124, label.length * 7.2)
-    let boxX = preferLeft ? x - boxWidth - 8 : x - boxWidth / 2
-    let boxY = y - 38
-    if (boxX < pad.left) boxX = x + 10
-    if (boxX + boxWidth > width - pad.right) boxX = width - pad.right - boxWidth
-    if (boxY < 4) boxY = y + 14
-    return { label, x, y, boxX, boxY, boxWidth }
-  }
+  const gridPath = gridParts.join('')
+  const fillGroups: DotLayer[][] = fillParts.map(layers =>
+    layers
+      .map((parts, layer) => ({ opacity: fillTierOpacities[layer] ?? 0, d: parts.join('') }))
+      .filter(layer => layer.d.length > 0),
+  )
+  const lineGroups = lineParts.map(parts => parts.join(''))
 
   const markers: Marker[] = []
   if (props.showPeak) {
@@ -288,7 +300,7 @@ const geometry = computed(() => {
     markers.push(
       markerFor(
         xOfColumn(column),
-        yOfRow(rowForValue(visiblePeak.v)),
+        yOfRow(rowForValue(visiblePeak.v, maxValue)),
         `${visiblePeak.v} · ${formatDay(visiblePeak.d)}`,
         false,
       ),
@@ -301,26 +313,29 @@ const geometry = computed(() => {
     markers.push(
       markerFor(
         xOfColumn(column),
-        yOfRow(rowForValue(last.v)),
+        yOfRow(rowForValue(last.v, maxValue)),
         `${last.v} · ${formatDay(last.d)}`,
         true,
       ),
     )
   }
 
-  const hoverColumn = hoveredColumn.value
-  const hoverPoint = hoverColumn == null ? null : points[indexForColumn(hoverColumn, points.length)]
-  const hover =
-    hoverPoint && hoverColumn != null
-      ? markerFor(
-          xOfColumn(hoverColumn),
-          yOfRow(rowForValue(hoverPoint.v)),
-          `${hoverPoint.v} · ${formatDay(hoverPoint.d)}`,
-          hoverColumn > columns / 2,
-        )
-      : null
+  return { ticks, years, gridPath, fillGroups, lineGroups, markers, maxValue }
+})
 
-  return { ticks, years, gridDots, fillGroups, lineGroups, markers, hover }
+const hover = computed<Marker | null>(() => {
+  const geo = geometry.value
+  const column = hoveredColumn.value
+  const points = visiblePoints.value
+  if (!geo || column == null || !points.length) return null
+  const point = points[indexForColumn(column, points.length)]
+  if (!point) return null
+  return markerFor(
+    xOfColumn(column),
+    yOfRow(rowForValue(point.v, geo.maxValue)),
+    `${point.v} · ${formatDay(point.d)}`,
+    column > columns / 2,
+  )
 })
 
 function applyZoom(minColumn: number, maxColumn: number): void {
@@ -435,13 +450,9 @@ function handleDoubleClick(event: MouseEvent): void {
       @dblclick="handleDoubleClick"
     >
       <g class="grid-dots">
-        <rect
-          v-for="(dot, index) in geometry.gridDots"
-          :key="index"
-          :x="dot.x - dot.size / 2"
-          :y="dot.y - dot.size / 2"
-          :width="dot.size"
-          :height="dot.size"
+        <path
+          v-if="geometry.gridPath"
+          :d="geometry.gridPath"
           class="grid-dot"
         />
       </g>
@@ -452,14 +463,11 @@ function handleDoubleClick(event: MouseEvent): void {
         class="fill-dots"
         :style="phaseStyle(phase)"
       >
-        <rect
-          v-for="(dot, index) in group"
-          :key="index"
-          :x="dot.x - dot.size / 2"
-          :y="dot.y - dot.size / 2"
-          :width="dot.size"
-          :height="dot.size"
-          :opacity="dot.opacity"
+        <path
+          v-for="layer in group"
+          :key="layer.opacity"
+          :d="layer.d"
+          :fill-opacity="layer.opacity"
           class="fill-dot"
         />
       </g>
@@ -470,13 +478,9 @@ function handleDoubleClick(event: MouseEvent): void {
         class="line-dots"
         :style="phaseStyle(phase)"
       >
-        <rect
-          v-for="(dot, index) in group"
-          :key="index"
-          :x="dot.x - dot.size / 2"
-          :y="dot.y - dot.size / 2"
-          :width="dot.size"
-          :height="dot.size"
+        <path
+          v-if="group"
+          :d="group"
           class="line-dot"
         />
       </g>
@@ -525,9 +529,9 @@ function handleDoubleClick(event: MouseEvent): void {
       >
         <line
           :x1="marker.x"
-          :y1="yOfRow(rows - 1)"
+          :y1="yOfRow(rows - 1) - guideDotSize / 2"
           :x2="marker.x"
-          :y2="yOfRow(0)"
+          :y2="yOfRow(0) + guideDotSize / 2"
           class="marker-line"
         />
         <circle
@@ -560,42 +564,42 @@ function handleDoubleClick(event: MouseEvent): void {
         </text>
       </g>
 
-      <g v-if="geometry.hover">
+      <g v-if="hover">
         <line
-          :x1="geometry.hover.x"
-          :y1="yOfRow(rows - 1)"
-          :x2="geometry.hover.x"
-          :y2="yOfRow(0)"
+          :x1="hover.x"
+          :y1="yOfRow(rows - 1) - guideDotSize / 2"
+          :x2="hover.x"
+          :y2="yOfRow(0) + guideDotSize / 2"
           class="hover-line"
         />
         <line
-          :x1="xOfColumn(0)"
-          :y1="geometry.hover.y"
-          :x2="xOfColumn(columns - 1)"
-          :y2="geometry.hover.y"
+          :x1="xOfColumn(0) - guideDotSize / 2"
+          :y1="hover.y"
+          :x2="xOfColumn(columns - 1) + guideDotSize / 2"
+          :y2="hover.y"
           class="hover-line"
         />
         <circle
-          :cx="geometry.hover.x"
-          :cy="geometry.hover.y"
+          :cx="hover.x"
+          :cy="hover.y"
           r="3.5"
           class="hover-dot"
         />
         <rect
-          :x="geometry.hover.boxX"
-          :y="geometry.hover.boxY"
-          :width="geometry.hover.boxWidth"
+          :x="hover.boxX"
+          :y="hover.boxY"
+          :width="hover.boxWidth"
           height="22"
           rx="2"
           class="label-bg label-bg--hover"
         />
         <text
-          :x="geometry.hover.boxX + geometry.hover.boxWidth / 2"
-          :y="geometry.hover.boxY + 15"
+          :x="hover.boxX + hover.boxWidth / 2"
+          :y="hover.boxY + 15"
           text-anchor="middle"
           class="label-text"
         >
-          {{ geometry.hover.label }}
+          {{ hover.label }}
         </text>
       </g>
     </svg>
@@ -713,14 +717,20 @@ function handleDoubleClick(event: MouseEvent): void {
 
 .marker-line {
   stroke: var(--ui-muted);
-  stroke-dasharray: 1 4;
-  stroke-width: 1;
+  stroke-dasharray: 1.8 3.2;
+  stroke-width: 1.8;
 }
 
 .hover-line {
   stroke: var(--ui-fg);
-  stroke-dasharray: 1 4;
-  stroke-width: 1;
+  stroke-dasharray: 1.8 3.2;
+  stroke-width: 1.8;
+}
+
+.marker-line,
+.hover-line,
+.selection-box {
+  shape-rendering: crispEdges;
 }
 
 .dot {
