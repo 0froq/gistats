@@ -55,7 +55,7 @@ const drag = ref<DragState | null>(null)
 const phaseCount = 36
 
 function phaseStyle(phase: number): Record<string, string> {
-  const duration = 6.5 + speckle(phase, 17) * 7.5
+  const duration = 4.5 + speckle(phase, 17) * 5.5
   const delay = -(speckle(phase, 41) * duration)
   return {
     animationDuration: `${duration.toFixed(3)}s`,
@@ -651,19 +651,26 @@ function handleDoubleClick(event: MouseEvent): void {
 .fill-dots,
 .line-dots {
   fill: var(--ui-fg);
-  animation-name: dot-shimmer;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
   animation-direction: alternate;
+}
+
+.fill-dots {
+  animation-name: fill-shimmer;
+}
+
+.line-dots {
+  animation-name: line-shimmer;
 }
 
 .line-dot {
   opacity: 0.92;
 }
 
-@keyframes dot-shimmer {
+@keyframes fill-shimmer {
   0% {
-    opacity: 0.5;
+    opacity: 0.12;
   }
 
   50% {
@@ -671,7 +678,21 @@ function handleDoubleClick(event: MouseEvent): void {
   }
 
   100% {
-    opacity: 0.68;
+    opacity: 0.42;
+  }
+}
+
+@keyframes line-shimmer {
+  0% {
+    opacity: 0.75;
+  }
+
+  50% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0.88;
   }
 }
 
