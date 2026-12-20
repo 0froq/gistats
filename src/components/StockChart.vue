@@ -39,13 +39,13 @@ const props = defineProps<Props>()
 const width = 1000
 const height = 420
 const pad = { left: 56, right: 24, top: 32, bottom: 42 }
-const plotWidth = width - pad.left - pad.right
-const plotHeight = height - pad.top - pad.bottom
 const cellSize = 5
-const columns = Math.max(1, Math.floor(plotWidth / cellSize))
-const rows = Math.max(1, Math.floor(plotHeight / cellSize))
-const cellWidth = plotWidth / columns
-const cellHeight = plotHeight / rows
+const columns = Math.max(1, Math.floor((width - pad.left - pad.right) / cellSize))
+const rows = Math.max(1, Math.floor((height - pad.top - pad.bottom) / cellSize))
+const cellWidth = cellSize
+const cellHeight = cellSize
+const plotWidth = columns * cellWidth
+const plotHeight = rows * cellHeight
 const baseline = pad.top + plotHeight
 
 const viewStart = ref<number | null>(null)
@@ -193,22 +193,21 @@ const geometry = computed(() => {
   }
 
   const gridDots: Dot[] = []
+  const seenGrid = new Set<string>()
+  const pushGridDot = (x: number, y: number): void => {
+    const key = `${x.toFixed(2)},${y.toFixed(2)}`
+    if (seenGrid.has(key)) return
+    seenGrid.add(key)
+    gridDots.push({ x, y, size: 1.4 })
+  }
   for (const tick of ticks) {
     for (let column = 0; column < columns; column += 4) {
-      gridDots.push({
-        x: xOfColumn(column),
-        y: tick.y,
-        size: 1.4,
-      })
+      pushGridDot(xOfColumn(column), tick.y)
     }
   }
   for (const year of years) {
     for (let row = 0; row < rows; row += 3) {
-      gridDots.push({
-        x: year.x,
-        y: yOfRow(row),
-        size: 1.4,
-      })
+      pushGridDot(year.x, yOfRow(row))
     }
   }
 
@@ -526,9 +525,9 @@ function handleDoubleClick(event: MouseEvent): void {
       >
         <line
           :x1="marker.x"
-          :y1="pad.top"
+          :y1="yOfRow(rows - 1)"
           :x2="marker.x"
-          :y2="pad.top + plotHeight"
+          :y2="yOfRow(0)"
           class="marker-line"
         />
         <circle
@@ -564,15 +563,15 @@ function handleDoubleClick(event: MouseEvent): void {
       <g v-if="geometry.hover">
         <line
           :x1="geometry.hover.x"
-          :y1="pad.top"
+          :y1="yOfRow(rows - 1)"
           :x2="geometry.hover.x"
-          :y2="pad.top + plotHeight"
+          :y2="yOfRow(0)"
           class="hover-line"
         />
         <line
-          :x1="pad.left"
+          :x1="xOfColumn(0)"
           :y1="geometry.hover.y"
-          :x2="width - pad.right"
+          :x2="xOfColumn(columns - 1)"
           :y2="geometry.hover.y"
           class="hover-line"
         />
@@ -638,6 +637,12 @@ function handleDoubleClick(event: MouseEvent): void {
   user-select: none;
 }
 
+.grid-dots,
+.fill-dots,
+.line-dots {
+  shape-rendering: crispEdges;
+}
+
 .grid-dot {
   fill: var(--ui-line-strong);
   opacity: 0.28;
@@ -693,7 +698,7 @@ function handleDoubleClick(event: MouseEvent): void {
 
 .hover-line {
   stroke: var(--ui-fg);
-  stroke-dasharray: 2 3;
+  stroke-dasharray: 1 4;
   stroke-width: 1;
 }
 
