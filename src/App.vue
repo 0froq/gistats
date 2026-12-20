@@ -17,6 +17,19 @@ const query = new URLSearchParams(window.location.search)
 const initialRepo = query.get('repo')?.trim() || DEFAULT_REPO
 const initialMode: MetricMode = query.get('mode') === 'prs' ? 'prs' : 'issues'
 
+type Theme = 'light' | 'dark'
+const theme = ref<Theme>(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+
+function setTheme(next: Theme): void {
+  theme.value = next
+  document.documentElement.dataset.theme = next
+  try {
+    localStorage.setItem('gistats-theme', next)
+  } catch {
+    // Storage may be unavailable in private browsing contexts.
+  }
+}
+
 const repoInput = ref(initialRepo)
 const currentRepo = ref(initialRepo)
 const mode = ref<MetricMode>(initialMode)
@@ -201,28 +214,39 @@ onMounted(() => {
         <p class="brand-sub">Issue and pull request history for any public repository.</p>
       </div>
 
-      <form
-        class="repo-form"
-        @submit.prevent="handleSubmit"
-      >
-        <TextInput
-          v-model="repoInput"
-          class="repo-field"
-          label="Repository"
-          type="search"
-          name="repo"
-          placeholder="Search owner/repo…"
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <Button
-          type="submit"
-          :disabled="loading"
-          style="font-size: 0.875rem"
+      <div class="top-actions">
+        <form
+          class="repo-form"
+          @submit.prevent="handleSubmit"
         >
-          {{ loading ? 'Loading…' : 'Load' }}
-        </Button>
-      </form>
+          <TextInput
+            v-model="repoInput"
+            class="repo-field"
+            label="Repository"
+            type="search"
+            name="repo"
+            placeholder="Search owner/repo…"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <Button
+            type="submit"
+            :disabled="loading"
+            style="font-size: 0.875rem"
+          >
+            {{ loading ? 'Loading…' : 'Load' }}
+          </Button>
+        </form>
+        <ToggleButton
+          :model-value="theme === 'dark'"
+          tone="neutral"
+          off-text="Light"
+          on-text="Dark"
+          label="Toggle dark mode"
+          style="font-size: 0.8rem"
+          @update:modelValue="active => setTheme(active ? 'dark' : 'light')"
+        />
+      </div>
     </header>
 
     <section

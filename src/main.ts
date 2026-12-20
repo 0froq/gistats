@@ -7,4 +7,15 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import './styles.css'
 
+let savedTheme: string | null = null
+try {
+  savedTheme = localStorage.getItem('gistats-theme')
+} catch {
+  savedTheme = null
+}
+const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+let theme: 'light' | 'dark' = prefersDark ? 'dark' : 'light'
+if (savedTheme === 'light' || savedTheme === 'dark') theme = savedTheme
+document.documentElement.dataset.theme = theme
+
 createApp(App).mount('#app')

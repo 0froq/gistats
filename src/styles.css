@@ -1,3 +1,16 @@
+html {
+  color-scheme: light dark;
+  background: light-dark(#f4f2ec, #111113);
+}
+
+html[data-theme='light'] {
+  color-scheme: light;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+
 *,
 *::before,
 *::after {
@@ -37,6 +50,13 @@ body.ui {
   align-items: flex-end;
   justify-content: space-between;
   gap: 1.5rem 2rem;
+}
+
+.top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
 }
 
 .brand {
@@ -240,6 +260,10 @@ body.ui {
 }
 
 @media (max-width: 640px) {
+  .top-actions {
+    width: 100%;
+  }
+
   .repo-form {
     width: 100%;
   }
