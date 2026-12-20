@@ -665,7 +665,7 @@ function handleDoubleClick(event: MouseEvent): void {
 }
 
 .line-dot {
-  opacity: 0.7;
+  opacity: 0.8;
 }
 
 @keyframes fill-shimmer {
