@@ -50,7 +50,7 @@ const baseline = pad.top + plotHeight
 
 const viewStart = ref<number | null>(null)
 const viewEnd = ref<number | null>(null)
-const hoveredIndex = ref<number | null>(null)
+const hoveredColumn = ref<number | null>(null)
 const drag = ref<DragState | null>(null)
 const phaseCount = 36
 
@@ -95,7 +95,7 @@ watch(
 function resetZoom(): void {
   viewStart.value = null
   viewEnd.value = null
-  hoveredIndex.value = null
+  hoveredColumn.value = null
   drag.value = null
 }
 
@@ -115,6 +115,10 @@ function speckle(column: number, row: number): number {
 
 function xOfColumn(column: number): number {
   return pad.left + (column + 0.5) * cellWidth
+}
+
+function indexForColumn(column: number, length: number): number {
+  return Math.min(length - 1, Math.max(0, Math.round(((column + 0.5) / columns) * (length - 1))))
 }
 
 function yOfRow(row: number): number {
@@ -305,8 +309,8 @@ const geometry = computed(() => {
     )
   }
 
-  const hoverPoint = hoveredIndex.value == null ? null : points[hoveredIndex.value]
-  const hoverColumn = hoverPoint ? columnForTime(hoverPoint.d) : null
+  const hoverColumn = hoveredColumn.value
+  const hoverPoint = hoverColumn == null ? null : points[indexForColumn(hoverColumn, points.length)]
   const hover =
     hoverPoint && hoverColumn != null
       ? markerFor(
@@ -348,7 +352,7 @@ function applyZoom(minColumn: number, maxColumn: number): void {
   const base = viewStart.value ?? 0
   viewStart.value = base + startOffset
   viewEnd.value = base + endOffset
-  hoveredIndex.value = null
+  hoveredColumn.value = null
 }
 
 function handlePointerDown(event: PointerEvent): void {
@@ -359,7 +363,7 @@ function handlePointerDown(event: PointerEvent): void {
   const svg = event.currentTarget as SVGSVGElement | null
   svg?.setPointerCapture?.(event.pointerId)
   drag.value = { startColumn: column, currentColumn: column }
-  hoveredIndex.value = null
+  hoveredColumn.value = null
 }
 
 function handlePointerMove(event: PointerEvent): void {
@@ -374,15 +378,10 @@ function handlePointerMove(event: PointerEvent): void {
   }
   const column = columnForPointer(event)
   if (column == null) {
-    hoveredIndex.value = null
+    hoveredColumn.value = null
     return
   }
-  const ratio = pointerRatio(event)
-  if (ratio == null) return
-  hoveredIndex.value = Math.min(
-    points.length - 1,
-    Math.max(0, Math.round(ratio * (points.length - 1))),
-  )
+  hoveredColumn.value = column
 }
 
 function handlePointerUp(event: PointerEvent): void {
@@ -408,7 +407,7 @@ function handlePointerCancel(): void {
 }
 
 function handlePointerLeave(): void {
-  if (!drag.value) hoveredIndex.value = null
+  if (!drag.value) hoveredColumn.value = null
 }
 
 function handleDoubleClick(event: MouseEvent): void {
