@@ -663,15 +663,15 @@ function handleDoubleClick(event: MouseEvent): void {
 
 @keyframes dot-shimmer {
   0% {
-    fill: color-mix(in srgb, var(--ui-fg) 80%, var(--ui-bg));
+    opacity: 0.75;
   }
 
   50% {
-    fill: var(--ui-fg);
+    opacity: 1;
   }
 
   100% {
-    fill: color-mix(in srgb, var(--ui-fg) 88%, var(--ui-bg));
+    opacity: 0.88;
   }
 }
 
