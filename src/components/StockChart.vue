@@ -192,6 +192,16 @@ function rowForValue(value: number, minValue: number, maxValue: number): number 
   return Math.min(rows - 1, Math.max(0, row))
 }
 
+function niceStep(target: number): number {
+  if (target <= 1) return 1
+  const power = 10 ** Math.floor(Math.log10(target))
+  const fraction = target / power
+  if (fraction <= 1) return power
+  if (fraction <= 2) return 2 * power
+  if (fraction <= 5) return 5 * power
+  return 10 * power
+}
+
 function markerFor(x: number, y: number, label: string, preferLeft: boolean): Marker {
   const boxWidth = Math.max(124, label.length * 7.2)
   let boxX = preferLeft ? x - boxWidth - 8 : x - boxWidth / 2
@@ -273,31 +283,29 @@ const geometry = computed(() => {
     }
   }
   const boundsFor = (indices: number[]) => {
-    let min = Infinity
-    let max = -Infinity
+    const values: number[] = []
     for (const index of indices) {
-      for (const point of seriesList[index]?.visiblePoints ?? []) {
-        if (point.v < min) min = point.v
-        if (point.v > max) max = point.v
-      }
+      for (const point of seriesList[index]?.visiblePoints ?? []) values.push(point.v)
     }
-    if (!Number.isFinite(min)) {
-      min = 0
-      max = 0
+    if (!values.length) values.push(0)
+    values.sort((a, b) => a - b)
+    const quantile = (ratio: number) =>
+      values[Math.min(values.length - 1, Math.max(0, Math.floor(ratio * (values.length - 1))))] ?? 0
+    let min = values[0] ?? 0
+    let max = values[values.length - 1] ?? 0
+    const lowQuantile = quantile(0.02)
+    const highQuantile = quantile(0.98)
+    const extreme = Math.max(Math.abs(min), Math.abs(max))
+    const typical = Math.max(Math.abs(lowQuantile), Math.abs(highQuantile), 1)
+    const robust = values.length >= 20 && extreme > typical * 2.5
+    if (robust) {
+      min = Math.min(0, lowQuantile)
+      max = Math.max(0, highQuantile)
     }
     const signed = min < 0
     if (signed) {
-      const magnitude = Math.max(Math.abs(min), Math.abs(max), 1)
-      const target = magnitude / 4
-      let step = 1
-      if (target > 1) {
-        const power = 10 ** Math.floor(Math.log10(target))
-        const fraction = target / power
-        if (fraction <= 1) step = power
-        else if (fraction <= 2) step = 2 * power
-        else if (fraction <= 5) step = 5 * power
-        else step = 10 * power
-      }
+      const span = Math.max(max - min, 1)
+      const step = niceStep(span / 4)
       const minValue = Math.floor(min / step) * step
       const maxValue = Math.ceil(max / step) * step
       const tickValues: number[] = []
@@ -309,6 +317,19 @@ const geometry = computed(() => {
         maxValue,
         signed,
         zeroRow: rowForValue(0, minValue, maxValue),
+        tickValues,
+      }
+    }
+    if (robust) {
+      const step = niceStep(Math.max(max / 5, 1))
+      const maxValue = Math.ceil(max / step) * step
+      const tickValues: number[] = []
+      for (let value = 0; value <= maxValue; value += step) tickValues.push(Math.round(value))
+      return {
+        minValue: 0,
+        maxValue,
+        signed,
+        zeroRow: rowForValue(0, 0, maxValue),
         tickValues,
       }
     }
@@ -421,7 +442,16 @@ const geometry = computed(() => {
 
       let bucketValue = 0
       if (series.line) {
-        bucketValue = seriesPoints[indexForColumn(column, seriesPoints.length)]?.v ?? 0
+        let bestAbs = -1
+        for (let index = startIndex; index <= endIndex; index++) {
+          const point = seriesPoints[index]
+          if (!point) continue
+          const magnitude = Math.abs(point.v)
+          if (magnitude > bestAbs) {
+            bestAbs = magnitude
+            bucketValue = point.v
+          }
+        }
       } else {
         let maxValueInBucket = 0
         for (let index = startIndex; index <= endIndex; index++) {
