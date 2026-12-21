@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { sampleChartColumn } from '../../lib/chart-sampling.mjs'
 import { formatDay, niceMax } from '../lib/format'
 import type { DailyPoint } from '../types'
 
@@ -179,10 +180,6 @@ function speckle(column: number, row: number): number {
 
 function xOfColumn(column: number): number {
   return pad.left + (column + 0.5) * cellWidth
-}
-
-function indexForColumn(column: number, length: number): number {
-  return Math.min(length - 1, Math.max(0, Math.round(((column + 0.5) / columns) * (length - 1))))
 }
 
 function yOfRow(row: number): number {
@@ -463,50 +460,8 @@ const geometry = computed(() => {
     let previousRow: number | null = null
 
     for (let column = 0; column < columns; column++) {
-      let startIndex: number
-      let endIndex: number
-      if (seriesPoints.length >= columns) {
-        startIndex = Math.min(
-          seriesPoints.length - 1,
-          Math.floor((column / columns) * seriesPoints.length),
-        )
-        endIndex = Math.max(
-          startIndex,
-          Math.min(
-            seriesPoints.length - 1,
-            Math.ceil(((column + 1) / columns) * seriesPoints.length) - 1,
-          ),
-        )
-      } else {
-        const index = Math.min(
-          seriesPoints.length - 1,
-          Math.round(((column + 0.5) / columns) * (seriesPoints.length - 1)),
-        )
-        startIndex = index
-        endIndex = index
-      }
-
-      let bucketValue = 0
-      if (series.line) {
-        let bestAbs = -1
-        for (let index = startIndex; index <= endIndex; index++) {
-          const point = seriesPoints[index]
-          if (!point) continue
-          const magnitude = Math.abs(point.v)
-          if (magnitude > bestAbs) {
-            bestAbs = magnitude
-            bucketValue = point.v
-          }
-        }
-      } else {
-        let maxValueInBucket = 0
-        for (let index = startIndex; index <= endIndex; index++) {
-          const point = seriesPoints[index]
-          if (!point) continue
-          if (point.v > maxValueInBucket) maxValueInBucket = point.v
-        }
-        bucketValue = maxValueInBucket
-      }
+      const sample = sampleChartColumn(seriesPoints, column, columns, series.line)
+      const bucketValue = sample?.value ?? 0
       const x = xOfColumn(column)
       const lineRow = rowForAxisValue(bucketValue, axis)
 
@@ -589,26 +544,30 @@ const hover = computed<HoverState | null>(() => {
   const seriesList = visibleSeries.value
   const points = visiblePoints.value
   if (!geo || column == null || !points.length || !seriesList.length) return null
-  const primaryPoint = points[indexForColumn(column, points.length)]
-  if (!primaryPoint) return null
-  const lines = [formatDay(primaryPoint.d)]
+  const samples = seriesList.map(series =>
+    sampleChartColumn(series.visiblePoints, column, columns, series.line),
+  )
+  const primarySample = samples[0]
+  if (!primarySample) return null
+  const lines = [formatDay(primarySample.point.d)]
   const dots: { y: number; color: string }[] = []
   for (let index = 0; index < seriesList.length; index++) {
     const series = seriesList[index]
     const axis = geo.axes[index]
-    if (!series || !axis) continue
-    const point = series.visiblePoints[indexForColumn(column, series.visiblePoints.length)]
-    if (!point) continue
-    const y = yOfRow(rowForAxisValue(point.v, axis))
+    const sample = samples[index]
+    if (!series || !axis || !sample) continue
+    const y = yOfRow(rowForAxisValue(sample.value, axis))
     dots.push({ y, color: series.color })
-    lines.push(`${series.label}: ${point.v}`)
+    const dateNote =
+      sample.point.d !== primarySample.point.d ? ` · ${formatDay(sample.point.d)}` : ''
+    lines.push(`${series.label}: ${sample.value}${dateNote}`)
   }
   const primaryAxis = geo.axes[0]
   const primaryY =
     dots[0]?.y ??
     yOfRow(
       rowForAxisValue(
-        primaryPoint.v,
+        primarySample.value,
         primaryAxis ?? {
           scale: { compressed: false, threshold: 0, tail: 0 },
           scaledMin: 0,
