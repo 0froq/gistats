@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Alert, Badge, Button, Card, EmptyState, Spinner, TextInput, ToggleButton } from '@froq/ui'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { paletteFromBase } from '../lib/color.mjs'
+import NetBars from './components/NetBars.vue'
 import StockChart from './components/StockChart.vue'
 import { ApiError, buildPayload, fetchRepos, fetchTimeline } from './lib/api'
 import { fetchAvatarPalette } from './lib/avatar-color'
@@ -58,7 +59,10 @@ function parseMetrics(raw: string | null): MetricId[] {
   return ordered.length ? ordered : ['open']
 }
 
+type NetGrain = 'week' | 'day'
+
 const selectedMetrics = ref<MetricId[]>(parseMetrics(query.get('metric')))
+const netGrain = ref<NetGrain>(query.get('netgrain') === 'day' ? 'day' : 'week')
 const activeMetricDefs = computed(() =>
   METRIC_DEFS.filter(item => selectedMetrics.value.includes(item.value)),
 )
@@ -218,7 +222,7 @@ const chartColor = computed<string | null>(() => {
   return null
 })
 
-const chartSeries = computed(() => {
+const allChartSeries = computed(() => {
   const data = payload.value
   if (!data) return []
   const selected = activeMetricDefs.value
@@ -231,14 +235,43 @@ const chartSeries = computed(() => {
     if (palette) color = palette[index] ?? base ?? '#e8431f'
     else if (def.value === 'open') color = GROUP_COLORS[theme.value][mode.value]
     else color = METRIC_COLORS[theme.value][def.value]
+    const signed = def.value === 'net' || def.value === 'net7'
     return {
       key: def.value,
       label: def.label,
       points: series.points,
       color,
-      line: def.value === 'net' || def.value === 'net7',
+      line: signed,
+      signed,
+      reducer: def.value === 'net7' ? ('average' as const) : ('sum' as const),
     }
   })
+})
+
+const chartSeries = computed(() => allChartSeries.value.filter(item => !item.signed))
+
+const netSeries = computed(() =>
+  allChartSeries.value
+    .filter(item => item.signed)
+    .map(item => ({
+      key: item.key,
+      label: item.label,
+      points: item.points,
+      color: item.color,
+      reducer: item.reducer,
+    })),
+)
+
+const hasNetSeries = computed(() => netSeries.value.length > 0)
+const netChartLabel = computed(() => netSeries.value.map(item => item.label).join(', '))
+const chartRange = ref<{ start: string; end: string } | null>(null)
+
+function handleChartRange(range: { start: string; end: string } | null): void {
+  chartRange.value = range
+}
+
+watch(chartSeries, list => {
+  if (!list.length) chartRange.value = null
 })
 
 const colorNote = computed(() => {
@@ -266,6 +299,8 @@ function syncUrl(): void {
   else url.searchParams.set('color', colorSource.value)
   if (colorSource.value === 'custom') url.searchParams.set('chart', customColor.value.slice(1))
   else url.searchParams.delete('chart')
+  if (netGrain.value === 'day') url.searchParams.set('netgrain', 'day')
+  else url.searchParams.delete('netgrain')
   window.history.replaceState(null, '', url)
 }
 
@@ -346,6 +381,15 @@ function setShowEnd(value: boolean): void {
 function selectMode(next: MetricMode): void {
   mode.value = next
   syncUrl()
+}
+
+function selectNetGrain(next: NetGrain): void {
+  netGrain.value = next
+  syncUrl()
+}
+
+function handleNetGrainToggle(next: NetGrain, active: boolean): void {
+  if (active) selectNetGrain(next)
 }
 
 function toggleMetric(id: MetricId, active: boolean): void {
@@ -687,15 +731,54 @@ onBeforeUnmount(() => {
         </div>
 
         <div
+          v-if="hasNetSeries"
+          class="metric-row net-row"
+        >
+          <span class="eyebrow">Net bars</span>
+          <div
+            class="metric-toggles"
+            role="group"
+            aria-label="Net bar aggregation"
+          >
+            <ToggleButton
+              :model-value="netGrain === 'week'"
+              tone="accent"
+              style="font-size: 0.78rem"
+              @update:modelValue="active => handleNetGrainToggle('week', active)"
+            >
+              Week
+            </ToggleButton>
+            <ToggleButton
+              :model-value="netGrain === 'day'"
+              tone="accent"
+              style="font-size: 0.78rem"
+              @update:modelValue="active => handleNetGrainToggle('day', active)"
+            >
+              Day
+            </ToggleButton>
+          </div>
+        </div>
+
+        <div
           v-if="payload && currentSeries?.points.length"
           class="chart-wrap"
         >
           <StockChart
+            v-if="chartSeries.length"
             :series="chartSeries"
             :tone="modeConfig.tone"
             :label="`${chartLabel} for ${payload.repo}`"
             :show-peak="showPeak"
             :show-end="showEnd"
+            @visible-range="handleChartRange"
+          />
+          <NetBars
+            v-if="netSeries.length"
+            :series="netSeries"
+            :grain="netGrain"
+            :range="chartRange"
+            :show-years="!chartSeries.length"
+            :label="`${netChartLabel} for ${payload.repo}`"
           />
         </div>
 
