@@ -145,6 +145,22 @@ body.ui {
   min-width: 0;
 }
 
+.repo-title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.repo-icon {
+  flex: none;
+  width: 1.55rem;
+  height: 1.55rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  object-fit: cover;
+}
+
 .repo-name {
   margin: 0;
   overflow-wrap: anywhere;

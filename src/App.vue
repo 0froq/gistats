@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Alert, Badge, Button, Card, EmptyState, Spinner, TextInput, ToggleButton } from '@froq/ui'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { paletteFromBase } from '../lib/color.mjs'
 import StockChart from './components/StockChart.vue'
 import { ApiError, buildPayload, fetchRepos, fetchTimeline } from './lib/api'
@@ -199,6 +199,15 @@ const nowText = computed(() => {
 })
 
 const sourceText = computed(() => (payload.value?.refreshing ? 'refreshing' : 'api'))
+
+const repoIconUrl = computed(() => {
+  const owner = (payload.value?.repo ?? currentRepo.value).split('/')[0] ?? ''
+  return owner ? `/v1/avatar/${encodeURIComponent(owner)}` : ''
+})
+const repoIconFailed = ref(false)
+watch(repoIconUrl, () => {
+  repoIconFailed.value = false
+})
 
 const repoColor = computed<string | null>(() => {
   const palette = avatarPalette.value
@@ -529,9 +538,21 @@ onBeforeUnmount(() => {
         <div class="panel-head">
           <div class="repo-heading">
             <span class="eyebrow">Repository</span>
-            <h2 class="repo-name">
-              {{ payload?.repo ?? currentRepo }}
-            </h2>
+            <div class="repo-title">
+              <img
+                v-if="repoIconUrl && !repoIconFailed"
+                class="repo-icon"
+                :src="repoIconUrl"
+                alt=""
+                width="24"
+                height="24"
+                decoding="async"
+                @error="repoIconFailed = true"
+              />
+              <h2 class="repo-name">
+                {{ payload?.repo ?? currentRepo }}
+              </h2>
+            </div>
             <p class="repo-meta">
               {{ repoMeta }}
             </p>
