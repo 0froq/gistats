@@ -43,6 +43,14 @@ interface RenderSeries {
   lineGroups: number[][]
 }
 
+interface AxisInfo {
+  axis: 'left' | 'right'
+  minValue: number
+  maxValue: number
+  signed: boolean
+  zeroRow: number
+}
+
 interface HoverState {
   x: number
   y: number
@@ -63,7 +71,7 @@ const props = defineProps<Props>()
 
 const width = 1000
 const height = 420
-const pad = { left: 56, right: 24, top: 32, bottom: 42 }
+const pad = { left: 56, right: 36, top: 32, bottom: 42 }
 const cellSize = 5
 const columns = Math.max(1, Math.floor((width - pad.left - pad.right) / cellSize))
 const rows = Math.max(1, Math.floor((height - pad.top - pad.bottom) / cellSize))
@@ -218,16 +226,8 @@ const geometry = computed(() => {
   const last = points.at(-1)
   if (!seriesList.length || !first || !last) return null
 
-  let globalMin = Infinity
-  let globalMax = -Infinity
   let visiblePeak = first
   let visiblePeakIndex = 0
-  for (const series of seriesList) {
-    for (const point of series.visiblePoints) {
-      if (point.v < globalMin) globalMin = point.v
-      if (point.v > globalMax) globalMax = point.v
-    }
-  }
   for (let index = 1; index < points.length; index++) {
     const point = points[index]
     if (point && point.v > visiblePeak.v) {
@@ -235,17 +235,81 @@ const geometry = computed(() => {
       visiblePeakIndex = index
     }
   }
-  if (visiblePeak.v < globalMin) globalMin = visiblePeak.v
 
   const startMs = Date.parse(`${first.d}T00:00:00Z`)
   const endMs = Date.parse(`${last.d}T00:00:00Z`)
-  const rawMax = Math.max(globalMax, 0)
-  const rawMin = Math.min(globalMin, 0)
-  const signed = rawMin < 0
-  const bound = niceMax(Math.max(Math.abs(rawMax), Math.abs(rawMin), 1))
-  const minValue = signed ? -bound : 0
-  const maxValue = bound
-  const zeroRow = rowForValue(0, minValue, maxValue)
+  const ranges = seriesList.map(series => {
+    let min = Infinity
+    let max = -Infinity
+    for (const point of series.visiblePoints) {
+      if (point.v < min) min = point.v
+      if (point.v > max) max = point.v
+    }
+    if (!Number.isFinite(min)) return 0
+    return max - min
+  })
+  const axisAssignments: ('left' | 'right')[] = seriesList.map(() => 'left')
+  let dualAxis = false
+  if (seriesList.length > 1) {
+    const ordered = ranges
+      .map((range, index) => ({ index, range }))
+      .sort((a, b) => b.range - a.range)
+    let bestGap = 0
+    let splitAt = -1
+    for (let index = 0; index < ordered.length - 1; index++) {
+      const upper = ordered[index]?.range ?? 0
+      const lower = ordered[index + 1]?.range ?? 0
+      if (upper <= 0) continue
+      const gap = lower > 0 ? upper / lower : Number.POSITIVE_INFINITY
+      if (gap > bestGap) {
+        bestGap = gap
+        splitAt = index
+      }
+    }
+    if (splitAt >= 0 && bestGap >= 2.5) {
+      dualAxis = true
+      for (const item of ordered.slice(splitAt + 1)) axisAssignments[item.index] = 'right'
+    }
+  }
+  const boundsFor = (indices: number[]) => {
+    let min = Infinity
+    let max = -Infinity
+    for (const index of indices) {
+      for (const point of seriesList[index]?.visiblePoints ?? []) {
+        if (point.v < min) min = point.v
+        if (point.v > max) max = point.v
+      }
+    }
+    if (!Number.isFinite(min)) {
+      min = 0
+      max = 0
+    }
+    const rawMax = Math.max(max, 0)
+    const rawMin = Math.min(min, 0)
+    const signed = rawMin < 0
+    const magnitude = Math.max(Math.abs(rawMax), Math.abs(rawMin), 1)
+    const bound = signed
+      ? magnitude <= 10
+        ? Math.max(2, Math.ceil(magnitude / 2) * 2)
+        : niceMax(magnitude)
+      : niceMax(magnitude)
+    const minValue = signed ? -bound : 0
+    const maxValue = bound
+    return { minValue, maxValue, signed, zeroRow: rowForValue(0, minValue, maxValue) }
+  }
+  const leftIndices = axisAssignments
+    .map((side, index) => (side === 'left' ? index : -1))
+    .filter(index => index >= 0)
+  const rightIndices = axisAssignments
+    .map((side, index) => (side === 'right' ? index : -1))
+    .filter(index => index >= 0)
+  const leftBounds = boundsFor(leftIndices)
+  const rightBounds = rightIndices.length ? boundsFor(rightIndices) : null
+  const axes: AxisInfo[] = seriesList.map((_, index) => {
+    const side = axisAssignments[index] ?? 'left'
+    const bounds = side === 'right' && rightBounds ? rightBounds : leftBounds
+    return { axis: side, ...bounds }
+  })
   const columnForTime = (day: string): number => {
     const ratio = (Date.parse(`${day}T00:00:00Z`) - startMs) / Math.max(endMs - startMs, 1)
     const column = Math.round(ratio * columns - 0.5)
@@ -256,14 +320,18 @@ const geometry = computed(() => {
     return Math.min(columns - 1, Math.max(0, column))
   }
 
-  const steps = signed ? 4 : maxValue <= 50 ? 5 : 4
-  const ticks = Array.from({ length: steps + 1 }, (_, index) => {
-    const value = signed
-      ? Math.round(minValue + ((maxValue - minValue) / steps) * index)
-      : Math.round((maxValue / steps) * index)
-    const row = rowForValue(value, minValue, maxValue)
-    return { value, y: yOfRow(row), row }
-  })
+  const makeTicks = (bounds: { minValue: number; maxValue: number; signed: boolean }) => {
+    const steps = bounds.signed ? 4 : bounds.maxValue <= 50 ? 5 : 4
+    return Array.from({ length: steps + 1 }, (_, index) => {
+      const value = bounds.signed
+        ? Math.round(bounds.minValue + ((bounds.maxValue - bounds.minValue) / steps) * index)
+        : Math.round((bounds.maxValue / steps) * index)
+      const row = rowForValue(value, bounds.minValue, bounds.maxValue)
+      return { value, y: yOfRow(row), row }
+    })
+  }
+  const ticks = makeTicks(leftBounds)
+  const rightTicks = rightBounds ? makeTicks(rightBounds) : []
 
   const firstYear = Number(first.d.slice(0, 4))
   const lastYear = Number(last.d.slice(0, 4))
@@ -296,6 +364,7 @@ const geometry = computed(() => {
   }
 
   const renders: RenderSeries[] = seriesList.map((series, seriesIndex) => {
+    const axis = axes[seriesIndex] ?? axes[0] ?? leftBounds
     const seriesPoints = series.visiblePoints
     const fillCoords: number[][][] = Array.from({ length: phaseCount }, () =>
       fillTierOpacities.map(() => []),
@@ -340,11 +409,11 @@ const geometry = computed(() => {
         bucketValue = maxValueInBucket
       }
       const x = xOfColumn(column)
-      const lineRow = rowForValue(bucketValue, minValue, maxValue)
+      const lineRow = rowForValue(bucketValue, axis.minValue, axis.maxValue)
 
       if (!series.line) {
-        const topRow = Math.max(lineRow, zeroRow)
-        const bottomRow = Math.min(lineRow, zeroRow)
+        const topRow = Math.max(lineRow, axis.zeroRow)
+        const bottomRow = Math.min(lineRow, axis.zeroRow)
         for (let row = bottomRow; row < topRow; row++) {
           const depth = topRow - row
           const tier = fillTier(depth)
@@ -383,12 +452,13 @@ const geometry = computed(() => {
   })
 
   const markers: Marker[] = []
+  const primaryAxis = axes[0] ?? leftBounds
   if (props.showPeak) {
     const column = columnForIndex(visiblePeakIndex)
     markers.push(
       markerFor(
         xOfColumn(column),
-        yOfRow(rowForValue(visiblePeak.v, minValue, maxValue)),
+        yOfRow(rowForValue(visiblePeak.v, primaryAxis.minValue, primaryAxis.maxValue)),
         `${visiblePeak.v} · ${formatDay(visiblePeak.d)}`,
         false,
       ),
@@ -401,15 +471,17 @@ const geometry = computed(() => {
     markers.push(
       markerFor(
         xOfColumn(column),
-        yOfRow(rowForValue(last.v, minValue, maxValue)),
+        yOfRow(rowForValue(last.v, primaryAxis.minValue, primaryAxis.maxValue)),
         `${last.v} · ${formatDay(last.d)}`,
         true,
       ),
     )
   }
 
-  const zeroY = signed ? yOfRow(zeroRow) : null
-  return { ticks, years, gridCoords, renders, markers, minValue, maxValue, zeroY }
+  let zeroY: number | null = null
+  if (leftBounds.signed) zeroY = yOfRow(leftBounds.zeroRow)
+  else if (rightBounds?.signed) zeroY = yOfRow(rightBounds.zeroRow)
+  return { ticks, rightTicks, axes, dualAxis, years, gridCoords, renders, markers, zeroY }
 })
 
 const hover = computed<HoverState | null>(() => {
@@ -422,14 +494,20 @@ const hover = computed<HoverState | null>(() => {
   if (!primaryPoint) return null
   const lines = [formatDay(primaryPoint.d)]
   const dots: { y: number; color: string }[] = []
-  for (const series of seriesList) {
+  for (let index = 0; index < seriesList.length; index++) {
+    const series = seriesList[index]
+    const axis = geo.axes[index]
+    if (!series || !axis) continue
     const point = series.visiblePoints[indexForColumn(column, series.visiblePoints.length)]
     if (!point) continue
-    const y = yOfRow(rowForValue(point.v, geo.minValue, geo.maxValue))
+    const y = yOfRow(rowForValue(point.v, axis.minValue, axis.maxValue))
     dots.push({ y, color: series.color })
     lines.push(`${series.label}: ${point.v}`)
   }
-  const primaryY = dots[0]?.y ?? yOfRow(rowForValue(primaryPoint.v, geo.minValue, geo.maxValue))
+  const primaryAxis = geo.axes[0]
+  const primaryY =
+    dots[0]?.y ??
+    yOfRow(rowForValue(primaryPoint.v, primaryAxis?.minValue ?? 0, primaryAxis?.maxValue ?? 1))
   const lineHeight = 14
   const boxWidth = Math.max(124, ...lines.map(text => text.length * 7.2 + 16))
   const boxHeight = 8 + lines.length * lineHeight
@@ -717,7 +795,7 @@ function handleDoubleClick(event: MouseEvent): void {
       class="chart-legend"
     >
       <span
-        v-for="item in series"
+        v-for="(item, index) in series"
         :key="item.key"
         class="legend-item"
       >
@@ -726,6 +804,12 @@ function handleDoubleClick(event: MouseEvent): void {
           :style="{ background: item.color }"
         />
         {{ item.label }}
+        <span
+          v-if="geometry?.dualAxis"
+          class="legend-axis"
+        >
+          {{ geometry.axes[index]?.axis === 'right' ? 'R' : 'L' }}
+        </span>
       </span>
     </div>
     <div class="chart-stage">
@@ -769,12 +853,25 @@ function handleDoubleClick(event: MouseEvent): void {
         <g>
           <template
             v-for="tick in geometry.ticks"
-            :key="tick.value"
+            :key="`l-${tick.value}`"
           >
             <text
               :x="pad.left - 12"
               :y="tick.y + 4"
               text-anchor="end"
+              class="axis-text"
+            >
+              {{ tick.value }}
+            </text>
+          </template>
+          <template
+            v-for="tick in geometry.rightTicks"
+            :key="`r-${tick.value}`"
+          >
+            <text
+              :x="pad.left + plotWidth + 8"
+              :y="tick.y + 4"
+              text-anchor="start"
               class="axis-text"
             >
               {{ tick.value }}
@@ -933,6 +1030,11 @@ function handleDoubleClick(event: MouseEvent): void {
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 1px;
+}
+
+.legend-axis {
+  color: var(--ui-faint);
+  font-size: 0.6rem;
 }
 
 .chart-stage {
