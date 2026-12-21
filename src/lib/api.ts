@@ -1,6 +1,8 @@
+import { computeMetricSeries } from '../../lib/metrics.mjs'
 import type {
   DailyPoint,
   FlowSeries,
+  MetricId,
   RepoListResponse,
   RepoPayload,
   Series,
@@ -131,6 +133,20 @@ function totalCreated(flow: FlowSeries | undefined): number {
   return (flow?.created ?? []).reduce((sum, point) => sum + point.v, 0)
 }
 
+function toMetricGroup(flow: FlowSeries | undefined): Record<MetricId, Series> {
+  const metrics = computeMetricSeries(flow ?? {})
+  return {
+    open: toSeries(metrics.open),
+    net: toSeries(metrics.net),
+    opened: toSeries(metrics.opened),
+    closed: toSeries(metrics.closed),
+    activity: toSeries(metrics.activity),
+    opened7: toSeries(metrics.opened7),
+    closed7: toSeries(metrics.closed7),
+    net7: toSeries(metrics.net7),
+  }
+}
+
 export function buildPayload(data: TimelineResponse): RepoPayload {
   return {
     repo: data.repo,
@@ -141,8 +157,8 @@ export function buildPayload(data: TimelineResponse): RepoPayload {
       issues: totalCreated(data.issues),
       prs: totalCreated(data.prs),
     },
-    issues: toSeries(data.issues?.open),
-    prs: toSeries(data.prs?.open),
+    issues: toMetricGroup(data.issues),
+    prs: toMetricGroup(data.prs),
     refreshing: Boolean(data.refreshing),
   }
 }

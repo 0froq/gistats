@@ -9,6 +9,8 @@ interface Props {
   end: DailyPoint | null
   tone: 'issues' | 'prs' | 'discussions'
   color?: string | null
+  role?: 'opened' | 'closed' | null
+  line?: boolean
   label: string
   showPeak: boolean
   showEnd: boolean
@@ -131,8 +133,9 @@ function yOfRow(row: number): number {
   return baseline - (row + 0.5) * cellHeight
 }
 
-function rowForValue(value: number, maxValue: number): number {
-  const row = Math.round((value / maxValue) * rows - 0.5)
+function rowForValue(value: number, minValue: number, maxValue: number): number {
+  const range = Math.max(maxValue - minValue, Number.EPSILON)
+  const row = Math.round(((value - minValue) / range) * rows - 0.5)
   return Math.min(rows - 1, Math.max(0, row))
 }
 
@@ -172,17 +175,25 @@ const geometry = computed(() => {
 
   let visiblePeak = first
   let visiblePeakIndex = 0
+  let visibleMin = first.v
   for (let index = 1; index < points.length; index++) {
     const point = points[index]
-    if (point && point.v > visiblePeak.v) {
+    if (!point) continue
+    if (point.v > visiblePeak.v) {
       visiblePeak = point
       visiblePeakIndex = index
     }
+    if (point.v < visibleMin) visibleMin = point.v
   }
 
   const startMs = Date.parse(`${first.d}T00:00:00Z`)
   const endMs = Date.parse(`${last.d}T00:00:00Z`)
-  const maxValue = niceMax(Math.max(visiblePeak.v, 1))
+  const rawMax = Math.max(visiblePeak.v, 0)
+  const rawMin = Math.min(visibleMin, 0)
+  const signed = rawMin < 0
+  const bound = niceMax(Math.max(Math.abs(rawMax), Math.abs(rawMin), 1))
+  const minValue = signed ? -bound : 0
+  const maxValue = bound
   const columnForTime = (day: string): number => {
     const ratio = (Date.parse(`${day}T00:00:00Z`) - startMs) / Math.max(endMs - startMs, 1)
     const column = Math.round(ratio * columns - 0.5)
@@ -193,10 +204,12 @@ const geometry = computed(() => {
     return Math.min(columns - 1, Math.max(0, column))
   }
 
-  const steps = maxValue <= 50 ? 5 : 4
+  const steps = signed ? 4 : maxValue <= 50 ? 5 : 4
   const ticks = Array.from({ length: steps + 1 }, (_, index) => {
-    const value = Math.round((maxValue / steps) * index)
-    const row = rowForValue(value, maxValue)
+    const value = signed
+      ? Math.round(minValue + ((maxValue - minValue) / steps) * index)
+      : Math.round((maxValue / steps) * index)
+    const row = rowForValue(value, minValue, maxValue)
     return { value, y: yOfRow(row), row }
   })
 
@@ -254,23 +267,31 @@ const geometry = computed(() => {
       endIndex = index
     }
 
-    let maxValueInBucket = 0
-    for (let index = startIndex; index <= endIndex; index++) {
-      const point = points[index]
-      if (!point) continue
-      if (point.v > maxValueInBucket) maxValueInBucket = point.v
+    let bucketValue = 0
+    if (props.line) {
+      bucketValue = points[indexForColumn(column, points.length)]?.v ?? 0
+    } else {
+      let maxValueInBucket = 0
+      for (let index = startIndex; index <= endIndex; index++) {
+        const point = points[index]
+        if (!point) continue
+        if (point.v > maxValueInBucket) maxValueInBucket = point.v
+      }
+      bucketValue = maxValueInBucket
     }
     const x = xOfColumn(column)
-    const lineRow = rowForValue(maxValueInBucket, maxValue)
+    const lineRow = rowForValue(bucketValue, minValue, maxValue)
 
-    for (let row = 0; row < lineRow; row++) {
-      const depth = lineRow - row
-      const tier = fillTier(depth)
-      if (speckle(column + 3, row + 5) < tier.density) {
-        const phase =
-          (column * 7 + row * 11 + Math.floor(speckle(column + 11, row + 7) * phaseCount)) %
-          phaseCount
-        fillCoords[phase]?.[tier.layer]?.push(x, yOfRow(row))
+    if (!props.line) {
+      for (let row = 0; row < lineRow; row++) {
+        const depth = lineRow - row
+        const tier = fillTier(depth)
+        if (speckle(column + 3, row + 5) < tier.density) {
+          const phase =
+            (column * 7 + row * 11 + Math.floor(speckle(column + 11, row + 7) * phaseCount)) %
+            phaseCount
+          fillCoords[phase]?.[tier.layer]?.push(x, yOfRow(row))
+        }
       }
     }
 
@@ -297,7 +318,7 @@ const geometry = computed(() => {
     markers.push(
       markerFor(
         xOfColumn(column),
-        yOfRow(rowForValue(visiblePeak.v, maxValue)),
+        yOfRow(rowForValue(visiblePeak.v, minValue, maxValue)),
         `${visiblePeak.v} · ${formatDay(visiblePeak.d)}`,
         false,
       ),
@@ -310,14 +331,15 @@ const geometry = computed(() => {
     markers.push(
       markerFor(
         xOfColumn(column),
-        yOfRow(rowForValue(last.v, maxValue)),
+        yOfRow(rowForValue(last.v, minValue, maxValue)),
         `${last.v} · ${formatDay(last.d)}`,
         true,
       ),
     )
   }
 
-  return { ticks, years, gridCoords, fillGroups, lineGroups, markers, maxValue }
+  const zeroY = signed ? yOfRow(rowForValue(0, minValue, maxValue)) : null
+  return { ticks, years, gridCoords, fillGroups, lineGroups, markers, minValue, maxValue, zeroY }
 })
 
 const hover = computed<Marker | null>(() => {
@@ -329,7 +351,7 @@ const hover = computed<Marker | null>(() => {
   if (!point) return null
   return markerFor(
     xOfColumn(column),
-    yOfRow(rowForValue(point.v, geo.maxValue)),
+    yOfRow(rowForValue(point.v, geo.minValue, geo.maxValue)),
     `${point.v} · ${formatDay(point.d)}`,
     column > columns / 2,
   )
@@ -604,7 +626,7 @@ function handleDoubleClick(event: MouseEvent): void {
 <template>
   <div
     class="chart"
-    :class="`chart--${tone}`"
+    :class="[`chart--${tone}`, role ? `chart--${role}` : null]"
     :style="chartStyle"
   >
     <div class="chart-stage">
@@ -634,6 +656,15 @@ function handleDoubleClick(event: MouseEvent): void {
           :width="selection.width"
           :height="plotHeight"
           class="selection-box"
+        />
+
+        <line
+          v-if="geometry.zeroY != null"
+          :x1="pad.left"
+          :y1="geometry.zeroY"
+          :x2="xOfColumn(columns - 1)"
+          :y2="geometry.zeroY"
+          class="zero-line"
         />
 
         <g>
@@ -778,6 +809,30 @@ function handleDoubleClick(event: MouseEvent): void {
   --chart-tone: var(--chart-discussions);
 }
 
+.chart--issues.chart--opened {
+  --chart-tone: var(--chart-issues-opened);
+}
+
+.chart--issues.chart--closed {
+  --chart-tone: var(--chart-issues-closed);
+}
+
+.chart--prs.chart--opened {
+  --chart-tone: var(--chart-prs-opened);
+}
+
+.chart--prs.chart--closed {
+  --chart-tone: var(--chart-prs-closed);
+}
+
+.chart--discussions.chart--opened {
+  --chart-tone: var(--chart-discussions-opened);
+}
+
+.chart--discussions.chart--closed {
+  --chart-tone: var(--chart-discussions-closed);
+}
+
 .chart-stage {
   position: relative;
   width: 100%;
@@ -817,6 +872,14 @@ function handleDoubleClick(event: MouseEvent): void {
   stroke-dasharray: 2 3;
   stroke-width: 1;
   pointer-events: none;
+}
+
+.zero-line {
+  stroke: var(--ui-line-strong);
+  stroke-dasharray: 2 3;
+  stroke-width: 1;
+  pointer-events: none;
+  shape-rendering: crispEdges;
 }
 
 .axis-text {

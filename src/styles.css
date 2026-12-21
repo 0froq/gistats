@@ -206,6 +206,10 @@ body.ui {
   gap: 0.5rem;
 }
 
+.metric-picker {
+  width: 10.5rem;
+}
+
 .marker-toggles {
   display: inline-flex;
   gap: 0.5rem;

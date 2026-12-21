@@ -1,12 +1,29 @@
 <script setup lang="ts">
-import { Alert, Badge, Button, Card, EmptyState, Spinner, TextInput, ToggleButton } from '@froq/ui'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Select,
+  Spinner,
+  TextInput,
+  ToggleButton,
+} from '@froq/ui'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import StockChart from './components/StockChart.vue'
 import { ApiError, buildPayload, fetchRepos, fetchTimeline } from './lib/api'
 import { fetchAvatarPalette } from './lib/avatar-color'
 import type { ThemePalette } from './lib/avatar-color'
 import { formatDay } from './lib/format'
-import type { MetricMode, RepoListResponse, RepoPayload, RepoSummary, Series } from './types'
+import type {
+  MetricId,
+  MetricMode,
+  RepoListResponse,
+  RepoPayload,
+  RepoSummary,
+  Series,
+} from './types'
 
 interface StatusMessage {
   kind: 'pending' | 'error'
@@ -18,6 +35,33 @@ const DEFAULT_REPO = 'vuejs/language-tools'
 const query = new URLSearchParams(window.location.search)
 const initialRepo = query.get('repo')?.trim() || DEFAULT_REPO
 const initialMode: MetricMode = query.get('mode') === 'prs' ? 'prs' : 'issues'
+
+const METRIC_DEFS = [
+  { value: 'open', label: 'Open total', chart: 'Open count', hero: 'open' },
+  { value: 'net', label: 'Daily net', chart: 'Daily net new', hero: 'net new' },
+  { value: 'opened', label: 'Daily opened', chart: 'Daily opened', hero: 'opened' },
+  { value: 'closed', label: 'Daily closed', chart: 'Daily closed', hero: 'closed' },
+  {
+    value: 'activity',
+    label: 'Daily activity',
+    chart: 'Daily opened + closed',
+    hero: 'daily activity',
+  },
+  { value: 'opened7', label: '7d opened', chart: 'Opened, 7-day total', hero: 'opened · 7d' },
+  { value: 'closed7', label: '7d closed', chart: 'Closed, 7-day total', hero: 'closed · 7d' },
+  { value: 'net7', label: '7d net', chart: 'Net new, 7-day total', hero: 'net new · 7d' },
+] as const
+const metricOptions = METRIC_DEFS.map(item => ({ value: item.value, label: item.label }))
+
+function isMetricId(value: string | null): value is MetricId {
+  return value != null && METRIC_DEFS.some(item => item.value === value)
+}
+
+const queryMetric = query.get('metric')
+const metric = ref<MetricId>(isMetricId(queryMetric) ? queryMetric : 'open')
+const metricConfig = computed(
+  () => METRIC_DEFS.find(item => item.value === metric.value) ?? METRIC_DEFS[0],
+)
 
 type ColorSource = 'preset' | 'repo' | 'custom'
 
@@ -90,23 +134,22 @@ let activeRequest = 0
 
 const currentSeries = computed<Series | null>(() => {
   if (!payload.value) return null
-  return mode.value === 'prs' ? payload.value.prs : payload.value.issues
+  return payload.value[mode.value][metric.value]
 })
 
 const modeConfig = computed(() => {
-  if (mode.value === 'prs') {
-    return {
-      heroLabel: 'open PRs',
-      tone: 'prs' as const,
-      chartLabel: 'Open pull requests over time',
-    }
-  }
-  return {
-    heroLabel: 'open issues',
-    tone: 'issues' as const,
-    chartLabel: 'Open issues over time',
-  }
+  if (mode.value === 'prs') return { noun: 'PRs', tone: 'prs' as const }
+  return { noun: 'issues', tone: 'issues' as const }
 })
+
+const heroLabel = computed(() => `${metricConfig.value.hero} ${modeConfig.value.noun}`)
+const chartLabel = computed(() => `${metricConfig.value.chart} · ${modeConfig.value.noun}`)
+const metricRole = computed<'opened' | 'closed' | null>(() => {
+  if (metric.value === 'opened' || metric.value === 'opened7') return 'opened'
+  if (metric.value === 'closed' || metric.value === 'closed7') return 'closed'
+  return null
+})
+const lineChart = computed(() => metric.value === 'net' || metric.value === 'net7')
 
 const heroNumber = computed(() => {
   if (!payload.value) return '—'
@@ -163,6 +206,8 @@ function syncUrl(): void {
   else url.searchParams.set('peak', '0')
   if (showEnd.value) url.searchParams.delete('end')
   else url.searchParams.set('end', '0')
+  if (metric.value === 'open') url.searchParams.delete('metric')
+  else url.searchParams.set('metric', metric.value)
   if (colorSource.value === 'preset') url.searchParams.delete('color')
   else url.searchParams.set('color', colorSource.value)
   if (colorSource.value === 'custom') url.searchParams.set('chart', customColor.value.slice(1))
@@ -248,6 +293,17 @@ function selectMode(next: MetricMode): void {
   mode.value = next
   syncUrl()
 }
+
+function selectMetric(next: string): void {
+  if (!isMetricId(next)) return
+  metric.value = next
+  syncUrl()
+}
+
+const metricModel = computed({
+  get: () => metric.value,
+  set: (value: string) => selectMetric(value),
+})
 
 function handleModeToggle(next: MetricMode, active: boolean): void {
   if (active) selectMode(next)
@@ -435,7 +491,7 @@ onBeforeUnmount(() => {
             class="hero"
             aria-live="polite"
           >
-            <span class="hero-label">{{ modeConfig.heroLabel }}</span>
+            <span class="hero-label">{{ heroLabel }}</span>
             <span class="hero-num">{{ heroNumber }}</span>
           </div>
         </div>
@@ -446,7 +502,7 @@ onBeforeUnmount(() => {
           <div
             class="mode-switch"
             role="group"
-            aria-label="Metric"
+            aria-label="Metric group"
           >
             <ToggleButton
               :model-value="mode === 'issues'"
@@ -454,7 +510,7 @@ onBeforeUnmount(() => {
               style="font-size: 0.8rem"
               @update:modelValue="active => handleModeToggle('issues', active)"
             >
-              Open issues
+              Issues
             </ToggleButton>
             <ToggleButton
               :model-value="mode === 'prs'"
@@ -462,8 +518,17 @@ onBeforeUnmount(() => {
               style="font-size: 0.8rem"
               @update:modelValue="active => handleModeToggle('prs', active)"
             >
-              Open PRs
+              PRs
             </ToggleButton>
+          </div>
+
+          <div class="metric-picker">
+            <Select
+              v-model="metricModel"
+              label="Metric"
+              :options="metricOptions"
+              native
+            />
           </div>
 
           <div
@@ -564,7 +629,9 @@ onBeforeUnmount(() => {
             :end="currentSeries.end"
             :tone="modeConfig.tone"
             :color="chartColor"
-            :label="`${modeConfig.chartLabel} for ${payload.repo}`"
+            :role="metricRole"
+            :line="lineChart"
+            :label="`${chartLabel} for ${payload.repo}`"
             :show-peak="showPeak"
             :show-end="showEnd"
           />

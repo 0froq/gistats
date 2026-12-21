@@ -47,9 +47,19 @@ export interface RepoPayload {
     issues: number
     prs: number
   }
-  issues: Series
-  prs: Series
+  issues: Record<MetricId, Series>
+  prs: Record<MetricId, Series>
   refreshing: boolean
 }
 
 export type MetricMode = 'issues' | 'prs'
+
+export type MetricId =
+  | 'open'
+  | 'net'
+  | 'opened'
+  | 'closed'
+  | 'activity'
+  | 'opened7'
+  | 'closed7'
+  | 'net7'
