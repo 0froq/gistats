@@ -206,8 +206,17 @@ body.ui {
   gap: 0.5rem;
 }
 
-.metric-picker {
-  width: 10.5rem;
+.metric-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.metric-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .marker-toggles {

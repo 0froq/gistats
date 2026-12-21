@@ -1,16 +1,7 @@
 <script setup lang="ts">
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Select,
-  Spinner,
-  TextInput,
-  ToggleButton,
-} from '@froq/ui'
+import { Alert, Badge, Button, Card, EmptyState, Spinner, TextInput, ToggleButton } from '@froq/ui'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { paletteFromBase } from '../lib/color.mjs'
 import StockChart from './components/StockChart.vue'
 import { ApiError, buildPayload, fetchRepos, fetchTimeline } from './lib/api'
 import { fetchAvatarPalette } from './lib/avatar-color'
@@ -37,30 +28,43 @@ const initialRepo = query.get('repo')?.trim() || DEFAULT_REPO
 const initialMode: MetricMode = query.get('mode') === 'prs' ? 'prs' : 'issues'
 
 const METRIC_DEFS = [
-  { value: 'open', label: 'Open total', chart: 'Open count', hero: 'open' },
-  { value: 'net', label: 'Daily net', chart: 'Daily net new', hero: 'net new' },
-  { value: 'opened', label: 'Daily opened', chart: 'Daily opened', hero: 'opened' },
-  { value: 'closed', label: 'Daily closed', chart: 'Daily closed', hero: 'closed' },
+  { value: 'open', label: 'Open', chart: 'Open count', hero: 'open' },
+  { value: 'net', label: 'Net daily', chart: 'Daily net new', hero: 'net new' },
+  { value: 'opened', label: 'Opened', chart: 'Daily opened', hero: 'opened' },
+  { value: 'closed', label: 'Closed', chart: 'Daily closed', hero: 'closed' },
   {
     value: 'activity',
-    label: 'Daily activity',
+    label: 'Activity',
     chart: 'Daily opened + closed',
     hero: 'daily activity',
   },
-  { value: 'opened7', label: '7d opened', chart: 'Opened, 7-day total', hero: 'opened · 7d' },
-  { value: 'closed7', label: '7d closed', chart: 'Closed, 7-day total', hero: 'closed · 7d' },
+  { value: 'opened7', label: '7d open', chart: 'Opened, 7-day total', hero: 'opened · 7d' },
+  { value: 'closed7', label: '7d close', chart: 'Closed, 7-day total', hero: 'closed · 7d' },
   { value: 'net7', label: '7d net', chart: 'Net new, 7-day total', hero: 'net new · 7d' },
 ] as const
-const metricOptions = METRIC_DEFS.map(item => ({ value: item.value, label: item.label }))
 
-function isMetricId(value: string | null): value is MetricId {
-  return value != null && METRIC_DEFS.some(item => item.value === value)
+function isMetricId(value: string): value is MetricId {
+  return METRIC_DEFS.some(item => item.value === value)
 }
 
-const queryMetric = query.get('metric')
-const metric = ref<MetricId>(isMetricId(queryMetric) ? queryMetric : 'open')
+function parseMetrics(raw: string | null): MetricId[] {
+  const selected = new Set(
+    (raw ?? '')
+      .split(',')
+      .map(part => part.trim())
+      .filter(isMetricId),
+  )
+  const ordered = METRIC_DEFS.map(item => item.value).filter(value => selected.has(value))
+  return ordered.length ? ordered : ['open']
+}
+
+const selectedMetrics = ref<MetricId[]>(parseMetrics(query.get('metric')))
+const activeMetricDefs = computed(() =>
+  METRIC_DEFS.filter(item => selectedMetrics.value.includes(item.value)),
+)
+const primaryMetric = computed<MetricId>(() => selectedMetrics.value[0] ?? 'open')
 const metricConfig = computed(
-  () => METRIC_DEFS.find(item => item.value === metric.value) ?? METRIC_DEFS[0],
+  () => METRIC_DEFS.find(item => item.value === primaryMetric.value) ?? METRIC_DEFS[0],
 )
 
 type ColorSource = 'preset' | 'repo' | 'custom'
@@ -134,7 +138,7 @@ let activeRequest = 0
 
 const currentSeries = computed<Series | null>(() => {
   if (!payload.value) return null
-  return payload.value[mode.value][metric.value]
+  return payload.value[mode.value][primaryMetric.value]
 })
 
 const modeConfig = computed(() => {
@@ -142,14 +146,38 @@ const modeConfig = computed(() => {
   return { noun: 'issues', tone: 'issues' as const }
 })
 
+const GROUP_COLORS: Record<Theme, Record<MetricMode, string>> = {
+  light: { issues: '#e8431f', prs: '#007a79' },
+  dark: { issues: '#ff6242', prs: '#26c2c1' },
+}
+const METRIC_COLORS: Record<Theme, Record<MetricId, string>> = {
+  light: {
+    open: '#e8431f',
+    net: '#8b46c8',
+    opened: '#2a7a3c',
+    closed: '#b8403f',
+    activity: '#8f7a00',
+    opened7: '#2f6f9e',
+    closed7: '#a2416f',
+    net7: '#4652c8',
+  },
+  dark: {
+    open: '#ff6242',
+    net: '#c58cff',
+    opened: '#73c07f',
+    closed: '#f28885',
+    activity: '#dbb800',
+    opened7: '#67b7e8',
+    closed7: '#f08cb4',
+    net7: '#92a0ff',
+  },
+}
+
 const heroLabel = computed(() => `${metricConfig.value.hero} ${modeConfig.value.noun}`)
-const chartLabel = computed(() => `${metricConfig.value.chart} · ${modeConfig.value.noun}`)
-const metricRole = computed<'opened' | 'closed' | null>(() => {
-  if (metric.value === 'opened' || metric.value === 'opened7') return 'opened'
-  if (metric.value === 'closed' || metric.value === 'closed7') return 'closed'
-  return null
+const chartLabel = computed(() => {
+  const labels = activeMetricDefs.value.map(item => item.chart).join(', ')
+  return `${labels} · ${modeConfig.value.noun}`
 })
-const lineChart = computed(() => metric.value === 'net' || metric.value === 'net7')
 
 const heroNumber = computed(() => {
   if (!payload.value) return '—'
@@ -190,6 +218,29 @@ const chartColor = computed<string | null>(() => {
   return null
 })
 
+const chartSeries = computed(() => {
+  const data = payload.value
+  if (!data) return []
+  const selected = activeMetricDefs.value
+  if (!selected.length) return []
+  const base = chartColor.value
+  const palette = base ? paletteFromBase(base, selected.length) : null
+  return selected.map((def, index) => {
+    const series = data[mode.value][def.value]
+    let color: string
+    if (palette) color = palette[index] ?? base ?? '#e8431f'
+    else if (def.value === 'open') color = GROUP_COLORS[theme.value][mode.value]
+    else color = METRIC_COLORS[theme.value][def.value]
+    return {
+      key: def.value,
+      label: def.label,
+      points: series.points,
+      color,
+      line: def.value === 'net' || def.value === 'net7',
+    }
+  })
+})
+
 const colorNote = computed(() => {
   if (colorSource.value !== 'repo') return ''
   if (avatarLoading.value) return 'reading icon…'
@@ -206,8 +257,11 @@ function syncUrl(): void {
   else url.searchParams.set('peak', '0')
   if (showEnd.value) url.searchParams.delete('end')
   else url.searchParams.set('end', '0')
-  if (metric.value === 'open') url.searchParams.delete('metric')
-  else url.searchParams.set('metric', metric.value)
+  if (selectedMetrics.value.length === 1 && selectedMetrics.value[0] === 'open') {
+    url.searchParams.delete('metric')
+  } else {
+    url.searchParams.set('metric', selectedMetrics.value.join(','))
+  }
   if (colorSource.value === 'preset') url.searchParams.delete('color')
   else url.searchParams.set('color', colorSource.value)
   if (colorSource.value === 'custom') url.searchParams.set('chart', customColor.value.slice(1))
@@ -294,16 +348,18 @@ function selectMode(next: MetricMode): void {
   syncUrl()
 }
 
-function selectMetric(next: string): void {
-  if (!isMetricId(next)) return
-  metric.value = next
+function toggleMetric(id: MetricId, active: boolean): void {
+  const current = selectedMetrics.value
+  if (active) {
+    if (current.includes(id)) return
+    const next = new Set([...current, id])
+    selectedMetrics.value = METRIC_DEFS.map(item => item.value).filter(value => next.has(value))
+  } else {
+    if (current.length <= 1 || !current.includes(id)) return
+    selectedMetrics.value = current.filter(value => value !== id)
+  }
   syncUrl()
 }
-
-const metricModel = computed({
-  get: () => metric.value,
-  set: (value: string) => selectMetric(value),
-})
 
 function handleModeToggle(next: MetricMode, active: boolean): void {
   if (active) selectMode(next)
@@ -522,15 +578,6 @@ onBeforeUnmount(() => {
             </ToggleButton>
           </div>
 
-          <div class="metric-picker">
-            <Select
-              v-model="metricModel"
-              label="Metric"
-              :options="metricOptions"
-              native
-            />
-          </div>
-
           <div
             class="marker-toggles"
             role="group"
@@ -619,18 +666,33 @@ onBeforeUnmount(() => {
           </Badge>
         </div>
 
+        <div class="metric-row">
+          <span class="eyebrow">Metrics</span>
+          <div
+            class="metric-toggles"
+            role="group"
+            aria-label="Metrics"
+          >
+            <ToggleButton
+              v-for="item in METRIC_DEFS"
+              :key="item.value"
+              :model-value="selectedMetrics.includes(item.value)"
+              tone="accent"
+              style="font-size: 0.78rem"
+              @update:modelValue="active => toggleMetric(item.value, active)"
+            >
+              {{ item.label }}
+            </ToggleButton>
+          </div>
+        </div>
+
         <div
           v-if="payload && currentSeries?.points.length"
           class="chart-wrap"
         >
           <StockChart
-            :points="currentSeries.points"
-            :peak="currentSeries.peak"
-            :end="currentSeries.end"
+            :series="chartSeries"
             :tone="modeConfig.tone"
-            :color="chartColor"
-            :role="metricRole"
-            :line="lineChart"
             :label="`${chartLabel} for ${payload.repo}`"
             :show-peak="showPeak"
             :show-end="showEnd"

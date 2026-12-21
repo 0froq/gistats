@@ -3,14 +3,21 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatDay, niceMax } from '../lib/format'
 import type { DailyPoint } from '../types'
 
-interface Props {
+interface ChartSeries {
+  key: string
+  label: string
   points: DailyPoint[]
-  peak: DailyPoint | null
-  end: DailyPoint | null
-  tone: 'issues' | 'prs' | 'discussions'
-  color?: string | null
-  role?: 'opened' | 'closed' | null
+  color: string
   line?: boolean
+}
+
+interface VisibleSeries extends ChartSeries {
+  visiblePoints: DailyPoint[]
+}
+
+interface Props {
+  series: ChartSeries[]
+  tone: 'issues' | 'prs' | 'discussions'
   label: string
   showPeak: boolean
   showEnd: boolean
@@ -28,6 +35,23 @@ interface Marker {
 interface DotLayer {
   opacity: number
   coords: number[]
+}
+
+interface RenderSeries {
+  color: string
+  fillGroups: DotLayer[][]
+  lineGroups: number[][]
+}
+
+interface HoverState {
+  x: number
+  y: number
+  dots: { y: number; color: string }[]
+  boxX: number
+  boxY: number
+  boxWidth: number
+  boxHeight: number
+  lines: string[]
 }
 
 interface DragState {
@@ -67,8 +91,23 @@ const shimmerDurations = Array.from(
 )
 const shimmerOffsets = Array.from({ length: phaseCount }, (_, phase) => speckle(phase, 41))
 
-const visiblePoints = computed(() => {
-  const points = props.points
+const visibleSeries = computed<VisibleSeries[]>(() => {
+  const result: VisibleSeries[] = []
+  for (const series of props.series) {
+    const points = series.points
+    if (!points.length) continue
+    const start = Math.max(0, viewStart.value ?? 0)
+    const end = Math.min(points.length - 1, viewEnd.value ?? points.length - 1)
+    const slice = end < start ? points : points.slice(start, end + 1)
+    if (slice.length) result.push({ ...series, visiblePoints: slice })
+  }
+  return result
+})
+
+const primarySeries = computed(() => props.series[0] ?? null)
+
+const visiblePoints = computed<DailyPoint[]>(() => {
+  const points = primarySeries.value?.points ?? []
   if (!points.length) return []
   const start = Math.max(0, viewStart.value ?? 0)
   const end = Math.min(points.length - 1, viewEnd.value ?? points.length - 1)
@@ -76,10 +115,12 @@ const visiblePoints = computed(() => {
   return points.slice(start, end + 1)
 })
 
-const isZoomed = computed(() => visiblePoints.value.length < props.points.length)
+const isZoomed = computed(
+  () => visiblePoints.value.length < (primarySeries.value?.points.length ?? 0),
+)
 
 const chartStyle = computed<Record<string, string> | undefined>(() =>
-  props.color ? { '--chart-tone': props.color } : undefined,
+  primarySeries.value?.color ? { '--chart-tone': primarySeries.value.color } : undefined,
 )
 
 const selection = computed(() => {
@@ -94,9 +135,12 @@ const selection = computed(() => {
 })
 
 watch(
-  () => props.points,
   () => {
-    resetZoom()
+    const points = primarySeries.value?.points
+    return points?.length ? `${points[0]?.d}:${points.at(-1)?.d}` : ''
+  },
+  (next, previous) => {
+    if (previous && next !== previous) resetZoom()
   },
 )
 
@@ -168,32 +212,40 @@ function columnForPointer(event: PointerEvent, allowOutside = false): number | n
 }
 
 const geometry = computed(() => {
+  const seriesList = visibleSeries.value
   const points = visiblePoints.value
   const first = points[0]
   const last = points.at(-1)
-  if (!first || !last) return null
+  if (!seriesList.length || !first || !last) return null
 
+  let globalMin = Infinity
+  let globalMax = -Infinity
   let visiblePeak = first
   let visiblePeakIndex = 0
-  let visibleMin = first.v
+  for (const series of seriesList) {
+    for (const point of series.visiblePoints) {
+      if (point.v < globalMin) globalMin = point.v
+      if (point.v > globalMax) globalMax = point.v
+    }
+  }
   for (let index = 1; index < points.length; index++) {
     const point = points[index]
-    if (!point) continue
-    if (point.v > visiblePeak.v) {
+    if (point && point.v > visiblePeak.v) {
       visiblePeak = point
       visiblePeakIndex = index
     }
-    if (point.v < visibleMin) visibleMin = point.v
   }
+  if (visiblePeak.v < globalMin) globalMin = visiblePeak.v
 
   const startMs = Date.parse(`${first.d}T00:00:00Z`)
   const endMs = Date.parse(`${last.d}T00:00:00Z`)
-  const rawMax = Math.max(visiblePeak.v, 0)
-  const rawMin = Math.min(visibleMin, 0)
+  const rawMax = Math.max(globalMax, 0)
+  const rawMin = Math.min(globalMin, 0)
   const signed = rawMin < 0
   const bound = niceMax(Math.max(Math.abs(rawMax), Math.abs(rawMin), 1))
   const minValue = signed ? -bound : 0
   const maxValue = bound
+  const zeroRow = rowForValue(0, minValue, maxValue)
   const columnForTime = (day: string): number => {
     const ratio = (Date.parse(`${day}T00:00:00Z`) - startMs) / Math.max(endMs - startMs, 1)
     const column = Math.round(ratio * columns - 0.5)
@@ -243,74 +295,92 @@ const geometry = computed(() => {
     }
   }
 
-  const fillCoords: number[][][] = Array.from({ length: phaseCount }, () =>
-    fillTierOpacities.map(() => []),
-  )
-  const lineCoords: number[][] = Array.from({ length: phaseCount }, () => [])
-  let previousRow: number | null = null
+  const renders: RenderSeries[] = seriesList.map((series, seriesIndex) => {
+    const seriesPoints = series.visiblePoints
+    const fillCoords: number[][][] = Array.from({ length: phaseCount }, () =>
+      fillTierOpacities.map(() => []),
+    )
+    const lineCoords: number[][] = Array.from({ length: phaseCount }, () => [])
+    let previousRow: number | null = null
 
-  for (let column = 0; column < columns; column++) {
-    let startIndex: number
-    let endIndex: number
-    if (points.length >= columns) {
-      startIndex = Math.min(points.length - 1, Math.floor((column / columns) * points.length))
-      endIndex = Math.max(
-        startIndex,
-        Math.min(points.length - 1, Math.ceil(((column + 1) / columns) * points.length) - 1),
-      )
-    } else {
-      const index = Math.min(
-        points.length - 1,
-        Math.round(((column + 0.5) / columns) * (points.length - 1)),
-      )
-      startIndex = index
-      endIndex = index
-    }
-
-    let bucketValue = 0
-    if (props.line) {
-      bucketValue = points[indexForColumn(column, points.length)]?.v ?? 0
-    } else {
-      let maxValueInBucket = 0
-      for (let index = startIndex; index <= endIndex; index++) {
-        const point = points[index]
-        if (!point) continue
-        if (point.v > maxValueInBucket) maxValueInBucket = point.v
+    for (let column = 0; column < columns; column++) {
+      let startIndex: number
+      let endIndex: number
+      if (seriesPoints.length >= columns) {
+        startIndex = Math.min(
+          seriesPoints.length - 1,
+          Math.floor((column / columns) * seriesPoints.length),
+        )
+        endIndex = Math.max(
+          startIndex,
+          Math.min(
+            seriesPoints.length - 1,
+            Math.ceil(((column + 1) / columns) * seriesPoints.length) - 1,
+          ),
+        )
+      } else {
+        const index = Math.min(
+          seriesPoints.length - 1,
+          Math.round(((column + 0.5) / columns) * (seriesPoints.length - 1)),
+        )
+        startIndex = index
+        endIndex = index
       }
-      bucketValue = maxValueInBucket
-    }
-    const x = xOfColumn(column)
-    const lineRow = rowForValue(bucketValue, minValue, maxValue)
 
-    if (!props.line) {
-      for (let row = 0; row < lineRow; row++) {
-        const depth = lineRow - row
-        const tier = fillTier(depth)
-        if (speckle(column + 3, row + 5) < tier.density) {
-          const phase =
-            (column * 7 + row * 11 + Math.floor(speckle(column + 11, row + 7) * phaseCount)) %
-            phaseCount
-          fillCoords[phase]?.[tier.layer]?.push(x, yOfRow(row))
+      let bucketValue = 0
+      if (series.line) {
+        bucketValue = seriesPoints[indexForColumn(column, seriesPoints.length)]?.v ?? 0
+      } else {
+        let maxValueInBucket = 0
+        for (let index = startIndex; index <= endIndex; index++) {
+          const point = seriesPoints[index]
+          if (!point) continue
+          if (point.v > maxValueInBucket) maxValueInBucket = point.v
+        }
+        bucketValue = maxValueInBucket
+      }
+      const x = xOfColumn(column)
+      const lineRow = rowForValue(bucketValue, minValue, maxValue)
+
+      if (!series.line) {
+        const topRow = Math.max(lineRow, zeroRow)
+        const bottomRow = Math.min(lineRow, zeroRow)
+        for (let row = bottomRow; row < topRow; row++) {
+          const depth = topRow - row
+          const tier = fillTier(depth)
+          if (speckle(column + 3 + seriesIndex * 17, row + 5) < tier.density) {
+            const phase =
+              (column * 7 +
+                row * 11 +
+                seriesIndex * 13 +
+                Math.floor(speckle(column + 11 + seriesIndex, row + 7) * phaseCount)) %
+              phaseCount
+            fillCoords[phase]?.[tier.layer]?.push(x, yOfRow(row))
+          }
         }
       }
+
+      const fromRow = previousRow == null ? lineRow : Math.min(previousRow, lineRow)
+      const toRow = previousRow == null ? lineRow : Math.max(previousRow, lineRow)
+      for (let row = fromRow; row <= toRow; row++) {
+        const phase =
+          (column * 5 +
+            row * 3 +
+            seriesIndex * 7 +
+            Math.floor(speckle(column + 7 + seriesIndex, row + 3) * phaseCount)) %
+          phaseCount
+        lineCoords[phase]?.push(x, yOfRow(row))
+      }
+      previousRow = lineRow
     }
 
-    const fromRow = previousRow == null ? lineRow : Math.min(previousRow, lineRow)
-    const toRow = previousRow == null ? lineRow : Math.max(previousRow, lineRow)
-    for (let row = fromRow; row <= toRow; row++) {
-      const phase =
-        (column * 5 + row * 3 + Math.floor(speckle(column + 7, row + 3) * phaseCount)) % phaseCount
-      lineCoords[phase]?.push(x, yOfRow(row))
-    }
-    previousRow = lineRow
-  }
-
-  const fillGroups: DotLayer[][] = fillCoords.map(layers =>
-    layers
-      .map((coords, layer) => ({ opacity: fillTierOpacities[layer] ?? 0, coords }))
-      .filter(layer => layer.coords.length > 0),
-  )
-  const lineGroups = lineCoords
+    const fillGroups: DotLayer[][] = fillCoords.map(layers =>
+      layers
+        .map((coords, layer) => ({ opacity: fillTierOpacities[layer] ?? 0, coords }))
+        .filter(layer => layer.coords.length > 0),
+    )
+    return { color: series.color, fillGroups, lineGroups: lineCoords }
+  })
 
   const markers: Marker[] = []
   if (props.showPeak) {
@@ -338,26 +408,40 @@ const geometry = computed(() => {
     )
   }
 
-  const zeroY = signed ? yOfRow(rowForValue(0, minValue, maxValue)) : null
-  return { ticks, years, gridCoords, fillGroups, lineGroups, markers, minValue, maxValue, zeroY }
+  const zeroY = signed ? yOfRow(zeroRow) : null
+  return { ticks, years, gridCoords, renders, markers, minValue, maxValue, zeroY }
 })
 
-const hover = computed<Marker | null>(() => {
+const hover = computed<HoverState | null>(() => {
   const geo = geometry.value
   const column = hoveredColumn.value
+  const seriesList = visibleSeries.value
   const points = visiblePoints.value
-  if (!geo || column == null || !points.length) return null
-  const point = points[indexForColumn(column, points.length)]
-  if (!point) return null
-  return markerFor(
-    xOfColumn(column),
-    yOfRow(rowForValue(point.v, geo.minValue, geo.maxValue)),
-    `${point.v} · ${formatDay(point.d)}`,
-    column > columns / 2,
-  )
+  if (!geo || column == null || !points.length || !seriesList.length) return null
+  const primaryPoint = points[indexForColumn(column, points.length)]
+  if (!primaryPoint) return null
+  const lines = [formatDay(primaryPoint.d)]
+  const dots: { y: number; color: string }[] = []
+  for (const series of seriesList) {
+    const point = series.visiblePoints[indexForColumn(column, series.visiblePoints.length)]
+    if (!point) continue
+    const y = yOfRow(rowForValue(point.v, geo.minValue, geo.maxValue))
+    dots.push({ y, color: series.color })
+    lines.push(`${series.label}: ${point.v}`)
+  }
+  const primaryY = dots[0]?.y ?? yOfRow(rowForValue(primaryPoint.v, geo.minValue, geo.maxValue))
+  const lineHeight = 14
+  const boxWidth = Math.max(124, ...lines.map(text => text.length * 7.2 + 16))
+  const boxHeight = 8 + lines.length * lineHeight
+  let boxX = column > columns / 2 ? xOfColumn(column) - boxWidth - 8 : xOfColumn(column) + 10
+  if (boxX < pad.left) boxX = xOfColumn(column) + 10
+  if (boxX + boxWidth > width - pad.right) boxX = width - pad.right - boxWidth
+  let boxY = primaryY - boxHeight - 10
+  if (boxY < 4) boxY = primaryY + 14
+  if (boxY + boxHeight > height - 6) boxY = height - 6 - boxHeight
+  return { x: xOfColumn(column), y: primaryY, dots, boxX, boxY, boxWidth, boxHeight, lines }
 })
 
-let dotColor = '#f2f0ea'
 let gridColor = '#f2f0ea'
 let animationFrame = 0
 let lastPaint = 0
@@ -374,12 +458,10 @@ function shimmerValue(phase: number, seconds: number): number {
   return 1 - Math.abs(cycle - 1)
 }
 
-function readDotColor(): void {
+function readGridColor(): void {
   const canvas = canvasRef.value
   if (!canvas) return
-  const style = getComputedStyle(canvas)
-  dotColor = style.color || '#f2f0ea'
-  gridColor = canvas.parentElement ? getComputedStyle(canvas.parentElement).color : dotColor
+  gridColor = getComputedStyle(canvas).color || '#f2f0ea'
 }
 
 function paintDots(now: number): void {
@@ -408,40 +490,42 @@ function paintDots(now: number): void {
 
   const fillWidth = Math.max(1, Math.round(fillDotSize * scaleX))
   const fillHeight = Math.max(1, Math.round(fillDotSize * scaleY))
-  ctx.fillStyle = dotColor
-  for (let phase = 0; phase < geo.fillGroups.length; phase++) {
-    const layers = geo.fillGroups[phase]
-    if (!layers?.length) continue
-    const pulse = reduceMotion ? 1 : shimmerValue(phase, seconds)
-    const shimmer = 0.04 + 0.96 * pulse
-    for (const layer of layers) {
-      ctx.globalAlpha = shimmer * layer.opacity
-      const coords = layer.coords
-      for (let index = 0; index < coords.length; index += 2) {
-        ctx.fillRect(
-          Math.round(coords[index]! * scaleX - fillWidth / 2),
-          Math.round(coords[index + 1]! * scaleY - fillHeight / 2),
-          fillWidth,
-          fillHeight,
-        )
-      }
-    }
-  }
-
   const lineWidth = Math.max(1, Math.round(lineDotSize * scaleX))
   const lineHeight = Math.max(1, Math.round(lineDotSize * scaleY))
-  for (let phase = 0; phase < geo.lineGroups.length; phase++) {
-    const coords = geo.lineGroups[phase]
-    if (!coords?.length) continue
-    const pulse = reduceMotion ? 1 : shimmerValue(phase, seconds)
-    ctx.globalAlpha = (0.08 + 0.92 * pulse) * lineDotOpacity
-    for (let index = 0; index < coords.length; index += 2) {
-      ctx.fillRect(
-        Math.round(coords[index]! * scaleX - lineWidth / 2),
-        Math.round(coords[index + 1]! * scaleY - lineHeight / 2),
-        lineWidth,
-        lineHeight,
-      )
+  for (const render of geo.renders) {
+    ctx.fillStyle = render.color
+    for (let phase = 0; phase < render.fillGroups.length; phase++) {
+      const layers = render.fillGroups[phase]
+      if (!layers?.length) continue
+      const pulse = reduceMotion ? 1 : shimmerValue(phase, seconds)
+      const shimmer = 0.04 + 0.96 * pulse
+      for (const layer of layers) {
+        ctx.globalAlpha = shimmer * layer.opacity
+        const coords = layer.coords
+        for (let index = 0; index < coords.length; index += 2) {
+          ctx.fillRect(
+            Math.round(coords[index]! * scaleX - fillWidth / 2),
+            Math.round(coords[index + 1]! * scaleY - fillHeight / 2),
+            fillWidth,
+            fillHeight,
+          )
+        }
+      }
+    }
+
+    for (let phase = 0; phase < render.lineGroups.length; phase++) {
+      const coords = render.lineGroups[phase]
+      if (!coords?.length) continue
+      const pulse = reduceMotion ? 1 : shimmerValue(phase, seconds)
+      ctx.globalAlpha = (0.08 + 0.92 * pulse) * lineDotOpacity
+      for (let index = 0; index < coords.length; index += 2) {
+        ctx.fillRect(
+          Math.round(coords[index]! * scaleX - lineWidth / 2),
+          Math.round(coords[index + 1]! * scaleY - lineHeight / 2),
+          lineWidth,
+          lineHeight,
+        )
+      }
     }
   }
   ctx.globalAlpha = 1
@@ -461,7 +545,7 @@ function sizeCanvas(): void {
     canvas.width = pixelWidth
     canvas.height = pixelHeight
   }
-  readDotColor()
+  readGridColor()
   paintDots(performance.now())
 }
 
@@ -488,7 +572,7 @@ function stopLoop(): void {
 }
 
 function handleThemeChange(): void {
-  readDotColor()
+  readGridColor()
   paintDots(performance.now())
 }
 
@@ -504,7 +588,6 @@ function handleMotionChange(event: MediaQueryListEvent): void {
 }
 
 watch(geometry, () => paintDots(performance.now()))
-watch([() => props.tone, () => props.color], () => handleThemeChange(), { flush: 'post' })
 
 onMounted(() => {
   const canvas = canvasRef.value
@@ -626,9 +709,25 @@ function handleDoubleClick(event: MouseEvent): void {
 <template>
   <div
     class="chart"
-    :class="[`chart--${tone}`, role ? `chart--${role}` : null]"
+    :class="`chart--${tone}`"
     :style="chartStyle"
   >
+    <div
+      v-if="series.length > 1"
+      class="chart-legend"
+    >
+      <span
+        v-for="item in series"
+        :key="item.key"
+        class="legend-item"
+      >
+        <span
+          class="legend-swatch"
+          :style="{ background: item.color }"
+        />
+        {{ item.label }}
+      </span>
+    </div>
     <div class="chart-stage">
       <canvas
         ref="canvasRef"
@@ -753,26 +852,30 @@ function handleDoubleClick(event: MouseEvent): void {
             class="hover-line"
           />
           <circle
+            v-for="(dot, index) in hover.dots"
+            :key="index"
             :cx="hover.x"
-            :cy="hover.y"
-            r="3.5"
-            class="hover-dot"
+            :cy="dot.y"
+            r="3"
+            :fill="dot.color"
           />
           <rect
             :x="hover.boxX"
             :y="hover.boxY"
             :width="hover.boxWidth"
-            height="22"
+            :height="hover.boxHeight"
             rx="2"
             class="label-bg label-bg--hover"
           />
           <text
-            :x="hover.boxX + hover.boxWidth / 2"
-            :y="hover.boxY + 15"
-            text-anchor="middle"
+            v-for="(line, index) in hover.lines"
+            :key="index"
+            :x="hover.boxX + 8"
+            :y="hover.boxY + 14 + index * 14"
+            text-anchor="start"
             class="label-text"
           >
-            {{ hover.label }}
+            {{ line }}
           </text>
         </g>
       </svg>
@@ -809,28 +912,27 @@ function handleDoubleClick(event: MouseEvent): void {
   --chart-tone: var(--chart-discussions);
 }
 
-.chart--issues.chart--opened {
-  --chart-tone: var(--chart-issues-opened);
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  margin-bottom: 0.5rem;
+  color: var(--ui-muted);
+  font-family: var(--ui-font-meta);
+  font-size: 0.68rem;
 }
 
-.chart--issues.chart--closed {
-  --chart-tone: var(--chart-issues-closed);
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
 }
 
-.chart--prs.chart--opened {
-  --chart-tone: var(--chart-prs-opened);
-}
-
-.chart--prs.chart--closed {
-  --chart-tone: var(--chart-prs-closed);
-}
-
-.chart--discussions.chart--opened {
-  --chart-tone: var(--chart-discussions-opened);
-}
-
-.chart--discussions.chart--closed {
-  --chart-tone: var(--chart-discussions-closed);
+.legend-swatch {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 1px;
 }
 
 .chart-stage {
@@ -846,7 +948,7 @@ function handleDoubleClick(event: MouseEvent): void {
   display: block;
   width: 100%;
   height: 100%;
-  color: var(--chart-tone);
+  color: var(--ui-fg);
   pointer-events: none;
 }
 

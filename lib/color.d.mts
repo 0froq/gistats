@@ -12,3 +12,7 @@ export function extractThemePalette(
   width: number,
   height: number,
 ): ThemePalette | null
+
+export function hexToHsl(hex: string): [number, number, number] | null
+
+export function paletteFromBase(hex: string, count: number): string[]

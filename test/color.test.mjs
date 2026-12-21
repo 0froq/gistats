@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { extractThemePalette, hslToHex, rgbToHsl } from '../lib/color.mjs'
+import {
+  extractThemePalette,
+  hexToHsl,
+  hslToHex,
+  paletteFromBase,
+  rgbToHsl,
+} from '../lib/color.mjs'
 
 function makePixels(colors) {
   const pixels = new Uint8ClampedArray(colors.length * 4)
@@ -47,4 +53,15 @@ test('round trips hsl to hex', () => {
   assert.equal(hslToHex(0, 1, 0.5), '#ff0000')
   assert.equal(hslToHex(120, 1, 0.5), '#00ff00')
   assert.equal(hslToHex(240, 1, 0.5), '#0000ff')
+})
+
+test('builds a distinguishable palette from a base color', () => {
+  const palette = paletteFromBase('#2f6feb', 4)
+  assert.equal(palette.length, 4)
+  assert.equal(palette[0], '#2f6feb')
+  assert.equal(new Set(palette).size, 4)
+  for (const color of palette) assert.match(color, /^#[0-9a-f]{6}$/)
+  assert.deepEqual(paletteFromBase('#2f6feb', 0), [])
+  assert.deepEqual(paletteFromBase('nope', 2), ['nope', 'nope'])
+  assert.deepEqual(hexToHsl('#ff0000'), [0, 1, 0.5])
 })
