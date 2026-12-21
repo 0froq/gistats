@@ -49,6 +49,7 @@ interface AxisInfo {
   maxValue: number
   signed: boolean
   zeroRow: number
+  tickValues: number[]
 }
 
 interface HoverState {
@@ -284,18 +285,45 @@ const geometry = computed(() => {
       min = 0
       max = 0
     }
-    const rawMax = Math.max(max, 0)
-    const rawMin = Math.min(min, 0)
-    const signed = rawMin < 0
-    const magnitude = Math.max(Math.abs(rawMax), Math.abs(rawMin), 1)
-    const bound = signed
-      ? magnitude <= 10
-        ? Math.max(2, Math.ceil(magnitude / 2) * 2)
-        : niceMax(magnitude)
-      : niceMax(magnitude)
-    const minValue = signed ? -bound : 0
-    const maxValue = bound
-    return { minValue, maxValue, signed, zeroRow: rowForValue(0, minValue, maxValue) }
+    const signed = min < 0
+    if (signed) {
+      const magnitude = Math.max(Math.abs(min), Math.abs(max), 1)
+      const target = magnitude / 4
+      let step = 1
+      if (target > 1) {
+        const power = 10 ** Math.floor(Math.log10(target))
+        const fraction = target / power
+        if (fraction <= 1) step = power
+        else if (fraction <= 2) step = 2 * power
+        else if (fraction <= 5) step = 5 * power
+        else step = 10 * power
+      }
+      const minValue = Math.floor(min / step) * step
+      const maxValue = Math.ceil(max / step) * step
+      const tickValues: number[] = []
+      for (let value = minValue; value <= maxValue + step / 2; value += step) {
+        tickValues.push(Math.round(value))
+      }
+      return {
+        minValue,
+        maxValue,
+        signed,
+        zeroRow: rowForValue(0, minValue, maxValue),
+        tickValues,
+      }
+    }
+    const bound = niceMax(Math.max(Math.abs(max), Math.abs(min), 1))
+    const steps = bound <= 50 ? 5 : 4
+    const tickValues = Array.from({ length: steps + 1 }, (_, index) =>
+      Math.round((bound / steps) * index),
+    )
+    return {
+      minValue: 0,
+      maxValue: bound,
+      signed,
+      zeroRow: rowForValue(0, 0, bound),
+      tickValues,
+    }
   }
   const leftIndices = axisAssignments
     .map((side, index) => (side === 'left' ? index : -1))
@@ -320,16 +348,11 @@ const geometry = computed(() => {
     return Math.min(columns - 1, Math.max(0, column))
   }
 
-  const makeTicks = (bounds: { minValue: number; maxValue: number; signed: boolean }) => {
-    const steps = bounds.signed ? 4 : bounds.maxValue <= 50 ? 5 : 4
-    return Array.from({ length: steps + 1 }, (_, index) => {
-      const value = bounds.signed
-        ? Math.round(bounds.minValue + ((bounds.maxValue - bounds.minValue) / steps) * index)
-        : Math.round((bounds.maxValue / steps) * index)
+  const makeTicks = (bounds: { minValue: number; maxValue: number; tickValues: number[] }) =>
+    bounds.tickValues.map(value => {
       const row = rowForValue(value, bounds.minValue, bounds.maxValue)
       return { value, y: yOfRow(row), row }
     })
-  }
   const ticks = makeTicks(leftBounds)
   const rightTicks = rightBounds ? makeTicks(rightBounds) : []
 
