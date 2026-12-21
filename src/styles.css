@@ -33,6 +33,15 @@ body.ui {
   font-family: var(--ui-font-text);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  --chart-issues: var(--ui-accent);
+  --chart-prs: var(--ui-info);
+  --chart-discussions: light-dark(#6a4fd8, #b39dff);
+  --chart-issues-opened: var(--chart-issues);
+  --chart-issues-closed: color-mix(in srgb, var(--chart-issues) 58%, var(--ui-muted));
+  --chart-prs-opened: var(--chart-prs);
+  --chart-prs-closed: color-mix(in srgb, var(--chart-prs) 58%, var(--ui-muted));
+  --chart-discussions-opened: var(--chart-discussions);
+  --chart-discussions-closed: color-mix(in srgb, var(--chart-discussions) 58%, var(--ui-muted));
 }
 
 .app {

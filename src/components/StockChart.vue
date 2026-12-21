@@ -7,7 +7,7 @@ interface Props {
   points: DailyPoint[]
   peak: DailyPoint | null
   end: DailyPoint | null
-  tone: 'issues' | 'prs'
+  tone: 'issues' | 'prs' | 'discussions'
   label: string
   showPeak: boolean
   showEnd: boolean
@@ -331,6 +331,7 @@ const hover = computed<Marker | null>(() => {
 })
 
 let dotColor = '#f2f0ea'
+let gridColor = '#f2f0ea'
 let animationFrame = 0
 let lastPaint = 0
 let reduceMotion = false
@@ -349,7 +350,9 @@ function shimmerValue(phase: number, seconds: number): number {
 function readDotColor(): void {
   const canvas = canvasRef.value
   if (!canvas) return
-  dotColor = getComputedStyle(canvas).color || '#f2f0ea'
+  const style = getComputedStyle(canvas)
+  dotColor = style.color || '#f2f0ea'
+  gridColor = canvas.parentElement ? getComputedStyle(canvas.parentElement).color : dotColor
 }
 
 function paintDots(now: number): void {
@@ -362,7 +365,7 @@ function paintDots(now: number): void {
   const seconds = now / 1000
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, canvas.width, canvas.height)
-  ctx.fillStyle = dotColor
+  ctx.fillStyle = gridColor
 
   const gridWidth = Math.max(1, Math.round(gridDotSize * scaleX))
   const gridHeight = Math.max(1, Math.round(gridDotSize * scaleY))
@@ -378,6 +381,7 @@ function paintDots(now: number): void {
 
   const fillWidth = Math.max(1, Math.round(fillDotSize * scaleX))
   const fillHeight = Math.max(1, Math.round(fillDotSize * scaleY))
+  ctx.fillStyle = dotColor
   for (let phase = 0; phase < geo.fillGroups.length; phase++) {
     const layers = geo.fillGroups[phase]
     if (!layers?.length) continue
@@ -756,11 +760,15 @@ function handleDoubleClick(event: MouseEvent): void {
 }
 
 .chart--issues {
-  --chart-accent: var(--ui-accent);
+  --chart-tone: var(--chart-issues);
 }
 
 .chart--prs {
-  --chart-accent: var(--ui-info);
+  --chart-tone: var(--chart-prs);
+}
+
+.chart--discussions {
+  --chart-tone: var(--chart-discussions);
 }
 
 .chart-stage {
@@ -776,7 +784,7 @@ function handleDoubleClick(event: MouseEvent): void {
   display: block;
   width: 100%;
   height: 100%;
-  color: var(--ui-fg);
+  color: var(--chart-tone);
   pointer-events: none;
 }
 
@@ -797,8 +805,8 @@ function handleDoubleClick(event: MouseEvent): void {
 }
 
 .selection-box {
-  fill: color-mix(in srgb, var(--chart-accent) 14%, transparent);
-  stroke: var(--chart-accent);
+  fill: color-mix(in srgb, var(--chart-tone) 14%, transparent);
+  stroke: var(--chart-tone);
   stroke-dasharray: 2 3;
   stroke-width: 1;
   pointer-events: none;
