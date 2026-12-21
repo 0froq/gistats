@@ -267,16 +267,6 @@ body.ui {
   border-block: 1px solid var(--ui-line);
 }
 
-.chart-wrap > * + * {
-  margin-top: 0.65rem;
-  padding-top: 0.75rem;
-  border-top: 1px dashed var(--ui-line);
-}
-
-.net-row {
-  margin-top: -0.25rem;
-}
-
 .panel-footer {
   display: flex;
   flex-direction: column;

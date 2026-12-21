@@ -137,13 +137,11 @@ function toMetricGroup(flow: FlowSeries | undefined): Record<MetricId, Series> {
   const metrics = computeMetricSeries(flow ?? {})
   return {
     open: toSeries(metrics.open),
-    net: toSeries(metrics.net),
     opened: toSeries(metrics.opened),
     closed: toSeries(metrics.closed),
     activity: toSeries(metrics.activity),
     opened7: toSeries(metrics.opened7),
     closed7: toSeries(metrics.closed7),
-    net7: toSeries(metrics.net7),
   }
 }
 

@@ -54,12 +54,4 @@ export interface RepoPayload {
 
 export type MetricMode = 'issues' | 'prs'
 
-export type MetricId =
-  | 'open'
-  | 'net'
-  | 'opened'
-  | 'closed'
-  | 'activity'
-  | 'opened7'
-  | 'closed7'
-  | 'net7'
+export type MetricId = 'open' | 'opened' | 'closed' | 'activity' | 'opened7' | 'closed7'

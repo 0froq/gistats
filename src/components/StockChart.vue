@@ -72,9 +72,6 @@ interface DragState {
 }
 
 const props = defineProps<Props>()
-const emit = defineEmits<{
-  visibleRange: [range: { start: string; end: string } | null]
-}>()
 
 const width = 1000
 const height = 420
@@ -133,17 +130,6 @@ const visiblePoints = computed<DailyPoint[]>(() => {
 const isZoomed = computed(
   () => visiblePoints.value.length < (primarySeries.value?.points.length ?? 0),
 )
-
-const visibleDayRange = computed(() => {
-  const points = visiblePoints.value
-  const first = points[0]
-  const last = points.at(-1)
-  return first && last ? { start: first.d, end: last.d } : null
-})
-
-watch(visibleDayRange, range => {
-  emit('visibleRange', range)
-})
 
 const chartStyle = computed<Record<string, string> | undefined>(() =>
   primarySeries.value?.color ? { '--chart-tone': primarySeries.value.color } : undefined,
