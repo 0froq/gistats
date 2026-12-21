@@ -83,6 +83,19 @@ function storageSet(key: string, value: string): void {
   }
 }
 
+type Theme = 'light' | 'dark'
+const theme = ref<Theme>(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+
+function setTheme(next: Theme): void {
+  theme.value = next
+  document.documentElement.dataset.theme = next
+  try {
+    localStorage.setItem('gistats-theme', next)
+  } catch {
+    // Storage may be unavailable in private browsing contexts.
+  }
+}
+
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i
 const storedSource = storageGet('gistats-color-source')
 const queryColor = query.get('color')
@@ -98,7 +111,9 @@ const initialCustomColor = HEX_COLOR_RE.test(`#${queryChart ?? ''}`)
   ? `#${queryChart}`
   : HEX_COLOR_RE.test(storedCustomColor ?? '')
     ? (storedCustomColor as string)
-    : '#e8431f'
+    : theme.value === 'dark'
+      ? '#f2f0ea'
+      : '#1a1917'
 const colorSource = ref<ColorSource>(initialColorSource)
 const customColor = ref(initialCustomColor)
 const avatarPalette = shallowRef<ThemePalette | null>(null)
@@ -107,19 +122,6 @@ const avatarOwner = ref('')
 const paletteCache = new Map<string, ThemePalette | null>()
 let avatarRequest = 0
 let avatarController: AbortController | null = null
-
-type Theme = 'light' | 'dark'
-const theme = ref<Theme>(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
-
-function setTheme(next: Theme): void {
-  theme.value = next
-  document.documentElement.dataset.theme = next
-  try {
-    localStorage.setItem('gistats-theme', next)
-  } catch {
-    // Storage may be unavailable in private browsing contexts.
-  }
-}
 
 const repoInput = ref(initialRepo)
 const currentRepo = ref(initialRepo)
@@ -145,12 +147,12 @@ const modeConfig = computed(() => {
 })
 
 const GROUP_COLORS: Record<Theme, Record<MetricMode, string>> = {
-  light: { issues: '#e8431f', prs: '#007a79' },
-  dark: { issues: '#ff6242', prs: '#26c2c1' },
+  light: { issues: '#1a1917', prs: '#007a79' },
+  dark: { issues: '#f2f0ea', prs: '#26c2c1' },
 }
 const METRIC_COLORS: Record<Theme, Record<MetricId, string>> = {
   light: {
-    open: '#e8431f',
+    open: '#1a1917',
     opened: '#2a7a3c',
     closed: '#b8403f',
     activity: '#8f7a00',
@@ -158,7 +160,7 @@ const METRIC_COLORS: Record<Theme, Record<MetricId, string>> = {
     closed7: '#a2416f',
   },
   dark: {
-    open: '#ff6242',
+    open: '#f2f0ea',
     opened: '#73c07f',
     closed: '#f28885',
     activity: '#dbb800',
@@ -231,7 +233,7 @@ const chartSeries = computed(() => {
   return selected.map((def, index) => {
     const series = data[mode.value][def.value]
     let color: string
-    if (palette) color = palette[index] ?? base ?? '#e8431f'
+    if (palette) color = palette[index] ?? base ?? GROUP_COLORS[theme.value].issues
     else if (def.value === 'open') color = GROUP_COLORS[theme.value][mode.value]
     else color = METRIC_COLORS[theme.value][def.value]
     return {

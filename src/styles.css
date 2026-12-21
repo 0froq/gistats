@@ -33,6 +33,7 @@ body.ui {
   font-family: var(--ui-font-text);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  --ui-accent: var(--ui-fg);
   --chart-issues: var(--ui-accent);
   --chart-prs: var(--ui-info);
   --chart-discussions: light-dark(#6a4fd8, #b39dff);
