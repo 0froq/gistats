@@ -172,3 +172,25 @@ test('maps missing repo errors and validates requests', async t => {
   assert.equal(wrongMethod.status, 405)
   assert.equal((await wrongMethod.json()).error.code, 'METHOD_NOT_ALLOWED')
 })
+
+test('proxies owner avatar images and rejects invalid owner', async t => {
+  const dirs = setup(t)
+  const base = await startServer(t, {
+    ...dirs,
+    publicDir: dirs.publicDir,
+    fetchRepoDaily: async () => {
+      throw new Error('should not fetch repo')
+    },
+    fetchAvatar: async () =>
+      new Response(new Uint8Array([137, 80, 78, 71]), {
+        status: 200,
+        headers: { 'content-type': 'image/png' },
+      }),
+  })
+  const ok = await fetch(`${base}/v1/avatar/acme`)
+  assert.equal(ok.status, 200)
+  assert.equal(ok.headers.get('content-type'), 'image/png')
+  assert.equal((await ok.arrayBuffer()).byteLength, 4)
+  const bad = await fetch(`${base}/v1/avatar/acme%2Fx`)
+  assert.equal(bad.status, 400)
+})

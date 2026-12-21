@@ -351,3 +351,21 @@ test('network failures keep stale data and map dispatch errors to 503', async ()
   assert.equal(rawFailRes.status, 502)
   assert.equal((await rawFailRes.json()).error.code, 'DATA_UNAVAILABLE')
 })
+
+test('proxies owner avatar images and rejects invalid owner', async () => {
+  const fetchImpl = async url => {
+    assert.match(String(url), /github\.com\/acme\.png\?size=96/)
+    return new Response(new Uint8Array([137, 80, 78, 71]), {
+      status: 200,
+      headers: { 'content-type': 'image/png' },
+    })
+  }
+  const handle = createWorkerHandler({ fetchImpl })
+  const ok = await handle(request('/v1/avatar/acme'), env)
+  assert.equal(ok.status, 200)
+  assert.equal(ok.headers.get('content-type'), 'image/png')
+  assert.equal(ok.headers.get('cache-control'), 'public, max-age=86400')
+  assert.equal((await ok.arrayBuffer()).byteLength, 4)
+  const bad = await handle(request('/v1/avatar/acme%2Fx'), env)
+  assert.equal(bad.status, 400)
+})

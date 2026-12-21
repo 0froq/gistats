@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { Alert, Badge, Button, Card, EmptyState, Spinner, TextInput, ToggleButton } from '@froq/ui'
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import StockChart from './components/StockChart.vue'
 import { ApiError, buildPayload, fetchRepos, fetchTimeline } from './lib/api'
+import { fetchAvatarPalette } from './lib/avatar-color'
+import type { ThemePalette } from './lib/avatar-color'
 import { formatDay } from './lib/format'
 import type { MetricMode, RepoListResponse, RepoPayload, RepoSummary, Series } from './types'
 
@@ -16,6 +18,49 @@ const DEFAULT_REPO = 'vuejs/language-tools'
 const query = new URLSearchParams(window.location.search)
 const initialRepo = query.get('repo')?.trim() || DEFAULT_REPO
 const initialMode: MetricMode = query.get('mode') === 'prs' ? 'prs' : 'issues'
+
+type ColorSource = 'preset' | 'repo' | 'custom'
+
+function storageGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function storageSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // Storage may be unavailable in private browsing contexts.
+  }
+}
+
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i
+const storedSource = storageGet('gistats-color-source')
+const queryColor = query.get('color')
+const initialColorSource: ColorSource =
+  queryColor === 'repo' || queryColor === 'custom' || queryColor === 'preset'
+    ? queryColor
+    : storedSource === 'repo' || storedSource === 'custom'
+      ? storedSource
+      : 'preset'
+const queryChart = query.get('chart')
+const storedCustomColor = storageGet('gistats-chart-color')
+const initialCustomColor = HEX_COLOR_RE.test(`#${queryChart ?? ''}`)
+  ? `#${queryChart}`
+  : HEX_COLOR_RE.test(storedCustomColor ?? '')
+    ? (storedCustomColor as string)
+    : '#e8431f'
+const colorSource = ref<ColorSource>(initialColorSource)
+const customColor = ref(initialCustomColor)
+const avatarPalette = shallowRef<ThemePalette | null>(null)
+const avatarLoading = ref(false)
+const avatarOwner = ref('')
+const paletteCache = new Map<string, ThemePalette | null>()
+let avatarRequest = 0
+let avatarController: AbortController | null = null
 
 type Theme = 'light' | 'dark'
 const theme = ref<Theme>(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
@@ -90,6 +135,26 @@ const nowText = computed(() => {
 
 const sourceText = computed(() => (payload.value?.refreshing ? 'refreshing' : 'api'))
 
+const repoColor = computed<string | null>(() => {
+  const palette = avatarPalette.value
+  if (!palette) return null
+  return theme.value === 'dark' ? palette.dark : palette.light
+})
+
+const chartColor = computed<string | null>(() => {
+  if (colorSource.value === 'custom') return customColor.value
+  if (colorSource.value === 'repo') return repoColor.value
+  return null
+})
+
+const colorNote = computed(() => {
+  if (colorSource.value !== 'repo') return ''
+  if (avatarLoading.value) return 'reading icon…'
+  if (avatarPalette.value) return 'from repo icon'
+  if (avatarOwner.value) return 'preset fallback'
+  return ''
+})
+
 function syncUrl(): void {
   const url = new URL(window.location.href)
   url.searchParams.set('repo', currentRepo.value)
@@ -98,7 +163,75 @@ function syncUrl(): void {
   else url.searchParams.set('peak', '0')
   if (showEnd.value) url.searchParams.delete('end')
   else url.searchParams.set('end', '0')
+  if (colorSource.value === 'preset') url.searchParams.delete('color')
+  else url.searchParams.set('color', colorSource.value)
+  if (colorSource.value === 'custom') url.searchParams.set('chart', customColor.value.slice(1))
+  else url.searchParams.delete('chart')
   window.history.replaceState(null, '', url)
+}
+
+function clearAvatarPalette(owner = ''): void {
+  avatarController?.abort()
+  avatarController = null
+  avatarRequest += 1
+  avatarLoading.value = false
+  avatarPalette.value = null
+  avatarOwner.value = owner
+}
+
+function loadAvatarPalette(owner: string): void {
+  if (!owner) return
+  avatarOwner.value = owner
+  if (paletteCache.has(owner)) {
+    avatarPalette.value = paletteCache.get(owner) ?? null
+    avatarLoading.value = false
+    return
+  }
+  avatarController?.abort()
+  const controller = new AbortController()
+  avatarController = controller
+  const requestId = ++avatarRequest
+  avatarLoading.value = true
+  avatarPalette.value = null
+  void fetchAvatarPalette(owner, controller.signal)
+    .then(palette => {
+      if (requestId !== avatarRequest) return
+      paletteCache.set(owner, palette)
+      avatarPalette.value = palette
+    })
+    .catch(error => {
+      if (requestId !== avatarRequest || isAbortError(error)) return
+      avatarPalette.value = null
+    })
+    .finally(() => {
+      if (requestId === avatarRequest) avatarLoading.value = false
+    })
+}
+
+function selectColorSource(next: ColorSource): void {
+  colorSource.value = next
+  storageSet('gistats-color-source', next)
+  syncUrl()
+  if (next === 'repo') {
+    const owner = currentRepo.value.split('/')[0] ?? ''
+    if (owner) loadAvatarPalette(owner)
+  }
+}
+
+function handleColorSourceToggle(next: ColorSource, active: boolean): void {
+  if (active) selectColorSource(next)
+}
+
+function setCustomColor(value: string): void {
+  if (!HEX_COLOR_RE.test(value)) return
+  customColor.value = value
+  storageSet('gistats-chart-color', value)
+  syncUrl()
+}
+
+function handleCustomColorInput(event: Event): void {
+  const input = event.target as HTMLInputElement | null
+  if (input) setCustomColor(input.value)
 }
 
 function setShowPeak(value: boolean): void {
@@ -158,6 +291,9 @@ async function loadRepo(value: string): Promise<void> {
   const requestId = ++activeRequest
   currentRepo.value = repo
   repoInput.value = repo
+  const owner = repo.split('/')[0] ?? ''
+  clearAvatarPalette(owner)
+  if (colorSource.value === 'repo' && owner) loadAvatarPalette(owner)
   loading.value = true
   payload.value = null
   status.value = null
@@ -197,6 +333,10 @@ function handleSubmit(): void {
 onMounted(() => {
   void loadPicks()
   void loadRepo(currentRepo.value)
+})
+
+onBeforeUnmount(() => {
+  avatarController?.abort()
 })
 </script>
 
@@ -350,6 +490,53 @@ onMounted(() => {
           </div>
 
           <div
+            class="color-controls"
+            role="group"
+            aria-label="Chart color"
+          >
+            <div class="color-switch">
+              <ToggleButton
+                :model-value="colorSource === 'preset'"
+                tone="accent"
+                style="font-size: 0.78rem"
+                @update:modelValue="active => handleColorSourceToggle('preset', active)"
+              >
+                Preset
+              </ToggleButton>
+              <ToggleButton
+                :model-value="colorSource === 'repo'"
+                tone="accent"
+                style="font-size: 0.78rem"
+                @update:modelValue="active => handleColorSourceToggle('repo', active)"
+              >
+                Repo icon
+              </ToggleButton>
+              <ToggleButton
+                :model-value="colorSource === 'custom'"
+                tone="accent"
+                style="font-size: 0.78rem"
+                @update:modelValue="active => handleColorSourceToggle('custom', active)"
+              >
+                Custom
+              </ToggleButton>
+            </div>
+            <input
+              v-if="colorSource === 'custom'"
+              type="color"
+              class="color-picker"
+              :value="customColor"
+              aria-label="Custom chart color"
+              @input="handleCustomColorInput"
+            />
+            <span
+              v-if="colorNote"
+              class="color-note"
+            >
+              {{ colorNote }}
+            </span>
+          </div>
+
+          <div
             v-if="loading"
             class="loading-state"
           >
@@ -376,6 +563,7 @@ onMounted(() => {
             :peak="currentSeries.peak"
             :end="currentSeries.end"
             :tone="modeConfig.tone"
+            :color="chartColor"
             :label="`${modeConfig.chartLabel} for ${payload.repo}`"
             :show-peak="showPeak"
             :show-end="showEnd"

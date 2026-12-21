@@ -211,6 +211,34 @@ body.ui {
   gap: 0.5rem;
 }
 
+.color-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.color-switch {
+  display: inline-flex;
+  gap: 0.5rem;
+}
+
+.color-picker {
+  width: 2rem;
+  height: 1.85rem;
+  padding: 2px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-radius);
+  background: none;
+  cursor: pointer;
+}
+
+.color-note {
+  color: var(--ui-muted);
+  font-family: var(--ui-font-meta);
+  font-size: 0.68rem;
+}
+
 .loading-state {
   display: inline-flex;
   align-items: center;

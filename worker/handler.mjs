@@ -201,6 +201,37 @@ export function createWorkerHandler(options = {}) {
     })
   }
 
+  async function serveAvatar(owner) {
+    let upstream
+    try {
+      upstream = await fetchImpl(`https://github.com/${encodeURIComponent(owner)}.png?size=96`, {
+        headers: {
+          Accept: 'image/*',
+          'User-Agent': 'gistats-worker',
+        },
+      })
+    } catch {
+      return errorResponse(502, 'AVATAR_UNAVAILABLE', 'Avatar fetch failed')
+    }
+    if (!upstream.ok) {
+      if (upstream.status === 404) return errorResponse(404, 'AVATAR_NOT_FOUND', 'Avatar not found')
+      return errorResponse(502, 'AVATAR_UNAVAILABLE', `Avatar fetch failed (${upstream.status})`)
+    }
+    const type = upstream.headers.get('content-type') || 'image/png'
+    if (!type.startsWith('image/')) {
+      return errorResponse(502, 'AVATAR_UNAVAILABLE', 'Avatar response was not an image')
+    }
+    const bytes = await upstream.arrayBuffer()
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        'content-type': type,
+        'access-control-allow-origin': '*',
+        'cache-control': 'public, max-age=86400',
+      },
+    })
+  }
+
   async function serveRepo(env, owner, repo, fullRepo, mode, range) {
     const entry = await readRaw(env, `repos/${cacheKey(owner, repo)}.json`)
     if (entry == null) {
@@ -298,6 +329,13 @@ export function createWorkerHandler(options = {}) {
       }
 
       const parts = path.split('/').filter(Boolean)
+      if (parts.length === 3 && parts[0] === 'v1' && parts[1] === 'avatar') {
+        const owner = decodeSegment(parts[2])
+        if (!owner || !SEGMENT_RE.test(owner)) {
+          return errorResponse(400, 'INVALID_OWNER', 'Owner must be a GitHub login')
+        }
+        return await serveAvatar(owner)
+      }
       if (
         parts.length >= 4 &&
         parts.length <= 5 &&

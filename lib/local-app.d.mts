@@ -7,6 +7,7 @@ export interface LocalHandlerOptions {
   endDate?: string
   now?: () => Date
   fetchRepoDaily?: (options: Record<string, unknown>) => Promise<unknown>
+  fetchAvatar?: (url: string, init?: Record<string, unknown>) => Promise<Response>
 }
 
 export function createLocalHandler(

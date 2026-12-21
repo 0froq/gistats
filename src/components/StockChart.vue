@@ -8,6 +8,7 @@ interface Props {
   peak: DailyPoint | null
   end: DailyPoint | null
   tone: 'issues' | 'prs' | 'discussions'
+  color?: string | null
   label: string
   showPeak: boolean
   showEnd: boolean
@@ -74,6 +75,10 @@ const visiblePoints = computed(() => {
 })
 
 const isZoomed = computed(() => visiblePoints.value.length < props.points.length)
+
+const chartStyle = computed<Record<string, string> | undefined>(() =>
+  props.color ? { '--chart-tone': props.color } : undefined,
+)
 
 const selection = computed(() => {
   const state = drag.value
@@ -477,6 +482,7 @@ function handleMotionChange(event: MediaQueryListEvent): void {
 }
 
 watch(geometry, () => paintDots(performance.now()))
+watch([() => props.tone, () => props.color], () => handleThemeChange(), { flush: 'post' })
 
 onMounted(() => {
   const canvas = canvasRef.value
@@ -599,6 +605,7 @@ function handleDoubleClick(event: MouseEvent): void {
   <div
     class="chart"
     :class="`chart--${tone}`"
+    :style="chartStyle"
   >
     <div class="chart-stage">
       <canvas
