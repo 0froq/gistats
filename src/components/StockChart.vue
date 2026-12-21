@@ -50,6 +50,9 @@ interface AxisInfo {
   signed: boolean
   zeroRow: number
   tickValues: number[]
+  scale: { compressed: boolean; threshold: number; tail: number }
+  scaledMin: number
+  scaledMax: number
 }
 
 interface HoverState {
@@ -186,9 +189,22 @@ function yOfRow(row: number): number {
   return baseline - (row + 0.5) * cellHeight
 }
 
-function rowForValue(value: number, minValue: number, maxValue: number): number {
-  const range = Math.max(maxValue - minValue, Number.EPSILON)
-  const row = Math.round(((value - minValue) / range) * rows - 0.5)
+function scaleAxisValue(value: number, scale: AxisInfo['scale']): number {
+  if (!scale.compressed) return value
+  const magnitude = Math.abs(value)
+  if (magnitude <= scale.threshold) return value
+  const compressed =
+    scale.threshold + scale.tail * Math.log1p((magnitude - scale.threshold) / scale.threshold)
+  return value < 0 ? -compressed : compressed
+}
+
+function rowForAxisValue(
+  value: number,
+  axis: Pick<AxisInfo, 'scale' | 'scaledMin' | 'scaledMax'>,
+): number {
+  const range = Math.max(axis.scaledMax - axis.scaledMin, Number.EPSILON)
+  const scaled = scaleAxisValue(value, axis.scale)
+  const row = Math.round(((scaled - axis.scaledMin) / range) * rows - 0.5)
   return Math.min(rows - 1, Math.max(0, row))
 }
 
@@ -282,7 +298,7 @@ const geometry = computed(() => {
       for (const item of ordered.slice(splitAt + 1)) axisAssignments[item.index] = 'right'
     }
   }
-  const boundsFor = (indices: number[]) => {
+  const boundsFor = (indices: number[]): Omit<AxisInfo, 'axis'> => {
     const values: number[] = []
     for (const index of indices) {
       for (const point of seriesList[index]?.visiblePoints ?? []) values.push(point.v)
@@ -291,60 +307,90 @@ const geometry = computed(() => {
     values.sort((a, b) => a - b)
     const quantile = (ratio: number) =>
       values[Math.min(values.length - 1, Math.max(0, Math.floor(ratio * (values.length - 1))))] ?? 0
-    let min = values[0] ?? 0
-    let max = values[values.length - 1] ?? 0
+    const rawMin = values[0] ?? 0
+    const rawMax = values[values.length - 1] ?? 0
     const lowQuantile = quantile(0.02)
     const highQuantile = quantile(0.98)
-    const extreme = Math.max(Math.abs(min), Math.abs(max))
+    const extreme = Math.max(Math.abs(rawMin), Math.abs(rawMax))
     const typical = Math.max(Math.abs(lowQuantile), Math.abs(highQuantile), 1)
     const robust = values.length >= 20 && extreme > typical * 2.5
-    if (robust) {
-      min = Math.min(0, lowQuantile)
-      max = Math.max(0, highQuantile)
+    if (!robust) {
+      const signed = rawMin < 0
+      const lo = Math.min(rawMin, 0)
+      const hi = Math.max(rawMax, 0)
+      const scale = { compressed: false, threshold: 0, tail: 0 }
+      if (signed) {
+        const step = niceStep(Math.max(hi - lo, 1) / 4)
+        const minValue = Math.floor(lo / step) * step
+        const maxValue = Math.ceil(hi / step) * step
+        const tickValues: number[] = []
+        for (let value = minValue; value <= maxValue + step / 2; value += step) {
+          tickValues.push(Math.round(value))
+        }
+        const base = {
+          minValue,
+          maxValue,
+          signed,
+          scale,
+          scaledMin: minValue,
+          scaledMax: maxValue,
+          tickValues,
+        }
+        return { ...base, zeroRow: rowForAxisValue(0, base) }
+      }
+      const bound = niceMax(Math.max(hi, 1))
+      const steps = bound <= 50 ? 5 : 4
+      const tickValues = Array.from({ length: steps + 1 }, (_, index) =>
+        Math.round((bound / steps) * index),
+      )
+      const base = {
+        minValue: 0,
+        maxValue: bound,
+        signed,
+        scale,
+        scaledMin: 0,
+        scaledMax: bound,
+        tickValues,
+      }
+      return { ...base, zeroRow: rowForAxisValue(0, base) }
     }
-    const signed = min < 0
+    const typicalMin = Math.min(lowQuantile, 0)
+    const typicalMax = Math.max(highQuantile, 0)
+    const threshold = Math.max(Math.abs(typicalMin), Math.abs(typicalMax), 1)
+    const scale = { compressed: true, threshold, tail: threshold * 0.25 }
+    const actualMin = Math.min(rawMin, 0)
+    const actualMax = Math.max(rawMax, 0)
+    const signed = typicalMin < 0 || actualMin < 0
+    let robustMin = typicalMin
+    let robustMax = typicalMax
+    let tickValues: number[] = []
     if (signed) {
-      const span = Math.max(max - min, 1)
-      const step = niceStep(span / 4)
-      const minValue = Math.floor(min / step) * step
-      const maxValue = Math.ceil(max / step) * step
-      const tickValues: number[] = []
-      for (let value = minValue; value <= maxValue + step / 2; value += step) {
+      const step = niceStep(Math.max(typicalMax - typicalMin, 1) / 4)
+      robustMin = Math.floor(typicalMin / step) * step
+      robustMax = Math.ceil(typicalMax / step) * step
+      for (let value = robustMin; value <= robustMax + step / 2; value += step) {
         tickValues.push(Math.round(value))
       }
-      return {
-        minValue,
-        maxValue,
-        signed,
-        zeroRow: rowForValue(0, minValue, maxValue),
-        tickValues,
-      }
+    } else {
+      const step = niceStep(Math.max(typicalMax / 5, 1))
+      robustMax = Math.ceil(typicalMax / step) * step
+      for (let value = 0; value <= robustMax; value += step) tickValues.push(Math.round(value))
     }
-    if (robust) {
-      const step = niceStep(Math.max(max / 5, 1))
-      const maxValue = Math.ceil(max / step) * step
-      const tickValues: number[] = []
-      for (let value = 0; value <= maxValue; value += step) tickValues.push(Math.round(value))
-      return {
-        minValue: 0,
-        maxValue,
-        signed,
-        zeroRow: rowForValue(0, 0, maxValue),
-        tickValues,
-      }
-    }
-    const bound = niceMax(Math.max(Math.abs(max), Math.abs(min), 1))
-    const steps = bound <= 50 ? 5 : 4
-    const tickValues = Array.from({ length: steps + 1 }, (_, index) =>
-      Math.round((bound / steps) * index),
-    )
-    return {
-      minValue: 0,
-      maxValue: bound,
+    if (actualMin < robustMin) tickValues.unshift(Math.round(actualMin))
+    if (actualMax > robustMax) tickValues.push(Math.round(actualMax))
+    tickValues = [...new Set(tickValues)].sort((a, b) => a - b)
+    const scaledMin = scaleAxisValue(actualMin, scale)
+    const scaledMax = scaleAxisValue(actualMax, scale)
+    const base = {
+      minValue: actualMin,
+      maxValue: actualMax,
       signed,
-      zeroRow: rowForValue(0, 0, bound),
+      scale,
+      scaledMin,
+      scaledMax,
       tickValues,
     }
+    return { ...base, zeroRow: rowForAxisValue(0, base) }
   }
   const leftIndices = axisAssignments
     .map((side, index) => (side === 'left' ? index : -1))
@@ -369,9 +415,9 @@ const geometry = computed(() => {
     return Math.min(columns - 1, Math.max(0, column))
   }
 
-  const makeTicks = (bounds: { minValue: number; maxValue: number; tickValues: number[] }) =>
+  const makeTicks = (bounds: Omit<AxisInfo, 'axis'>) =>
     bounds.tickValues.map(value => {
-      const row = rowForValue(value, bounds.minValue, bounds.maxValue)
+      const row = rowForAxisValue(value, bounds)
       return { value, y: yOfRow(row), row }
     })
   const ticks = makeTicks(leftBounds)
@@ -462,7 +508,7 @@ const geometry = computed(() => {
         bucketValue = maxValueInBucket
       }
       const x = xOfColumn(column)
-      const lineRow = rowForValue(bucketValue, axis.minValue, axis.maxValue)
+      const lineRow = rowForAxisValue(bucketValue, axis)
 
       if (!series.line) {
         const topRow = Math.max(lineRow, axis.zeroRow)
@@ -511,7 +557,7 @@ const geometry = computed(() => {
     markers.push(
       markerFor(
         xOfColumn(column),
-        yOfRow(rowForValue(visiblePeak.v, primaryAxis.minValue, primaryAxis.maxValue)),
+        yOfRow(rowForAxisValue(visiblePeak.v, primaryAxis)),
         `${visiblePeak.v} · ${formatDay(visiblePeak.d)}`,
         false,
       ),
@@ -524,7 +570,7 @@ const geometry = computed(() => {
     markers.push(
       markerFor(
         xOfColumn(column),
-        yOfRow(rowForValue(last.v, primaryAxis.minValue, primaryAxis.maxValue)),
+        yOfRow(rowForAxisValue(last.v, primaryAxis)),
         `${last.v} · ${formatDay(last.d)}`,
         true,
       ),
@@ -553,14 +599,23 @@ const hover = computed<HoverState | null>(() => {
     if (!series || !axis) continue
     const point = series.visiblePoints[indexForColumn(column, series.visiblePoints.length)]
     if (!point) continue
-    const y = yOfRow(rowForValue(point.v, axis.minValue, axis.maxValue))
+    const y = yOfRow(rowForAxisValue(point.v, axis))
     dots.push({ y, color: series.color })
     lines.push(`${series.label}: ${point.v}`)
   }
   const primaryAxis = geo.axes[0]
   const primaryY =
     dots[0]?.y ??
-    yOfRow(rowForValue(primaryPoint.v, primaryAxis?.minValue ?? 0, primaryAxis?.maxValue ?? 1))
+    yOfRow(
+      rowForAxisValue(
+        primaryPoint.v,
+        primaryAxis ?? {
+          scale: { compressed: false, threshold: 0, tail: 0 },
+          scaledMin: 0,
+          scaledMax: 1,
+        },
+      ),
+    )
   const lineHeight = 14
   const boxWidth = Math.max(124, ...lines.map(text => text.length * 7.2 + 16))
   const boxHeight = 8 + lines.length * lineHeight
