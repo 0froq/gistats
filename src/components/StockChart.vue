@@ -343,8 +343,7 @@ function shimmerValue(phase: number, seconds: number): number {
   const duration = shimmerDurations[phase] ?? 6
   const offset = shimmerOffsets[phase] ?? 0
   const cycle = (seconds / duration + offset) % 2
-  const triangle = 1 - Math.abs(cycle - 1)
-  return triangle * triangle * (3 - 2 * triangle)
+  return 1 - Math.abs(cycle - 1)
 }
 
 function readDotColor(): void {
@@ -383,7 +382,7 @@ function paintDots(now: number): void {
     const layers = geo.fillGroups[phase]
     if (!layers?.length) continue
     const pulse = reduceMotion ? 1 : shimmerValue(phase, seconds)
-    const shimmer = 0.12 + 0.88 * pulse
+    const shimmer = 0.04 + 0.96 * pulse
     for (const layer of layers) {
       ctx.globalAlpha = shimmer * layer.opacity
       const coords = layer.coords
@@ -404,7 +403,7 @@ function paintDots(now: number): void {
     const coords = geo.lineGroups[phase]
     if (!coords?.length) continue
     const pulse = reduceMotion ? 1 : shimmerValue(phase, seconds)
-    ctx.globalAlpha = (0.3 + 0.7 * pulse) * lineDotOpacity
+    ctx.globalAlpha = (0.08 + 0.92 * pulse) * lineDotOpacity
     for (let index = 0; index < coords.length; index += 2) {
       ctx.fillRect(
         Math.round(coords[index]! * scaleX - lineWidth / 2),
