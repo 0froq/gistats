@@ -18,6 +18,15 @@ test('samples the peak of the drawn bucket instead of the center date', () => {
   assert.equal(sample.point.d, '2026-01-03')
 })
 
+test('maps one unique column per day when a short series shrinks to its own columns', () => {
+  const values = points([3, 7, 2, 9, 4])
+  for (let column = 0; column < values.length; column += 1) {
+    const sample = sampleChartColumn(values, column, values.length)
+    assert.equal(sample?.index, column)
+    assert.equal(sample?.value, values[column]?.v)
+  }
+})
+
 test('keeps the single nearest date when there are fewer points than columns', () => {
   const values = points([4, 9])
   assert.equal(sampleChartColumn(values, 0, 4)?.index, 0)

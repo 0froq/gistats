@@ -78,11 +78,11 @@ const width = 1000
 const height = 420
 const pad = { left: 56, right: 36, top: 32, bottom: 42 }
 const cellSize = 5
-const columns = Math.max(1, Math.floor((width - pad.left - pad.right) / cellSize))
+const maxColumns = Math.max(1, Math.floor((width - pad.left - pad.right) / cellSize))
 const rows = Math.max(1, Math.floor((height - pad.top - pad.bottom) / cellSize))
 const cellWidth = cellSize
 const cellHeight = cellSize
-const plotWidth = columns * cellWidth
+const availablePlotWidth = width - pad.left - pad.right
 const plotHeight = rows * cellHeight
 const baseline = pad.top + plotHeight
 const gridDotSize = 1.4
@@ -119,6 +119,12 @@ const visibleSeries = computed<VisibleSeries[]>(() => {
 
 const primarySeries = computed(() => props.series[0] ?? null)
 
+const activeColumns = computed(() =>
+  Math.max(1, Math.min(maxColumns, primarySeries.value?.points.length ?? maxColumns)),
+)
+const plotWidth = computed(() => activeColumns.value * cellWidth)
+const plotLeft = computed(() => pad.left + Math.max(0, (availablePlotWidth - plotWidth.value) / 2))
+
 const visiblePoints = computed<DailyPoint[]>(() => {
   const points = primarySeries.value?.points ?? []
   if (!points.length) return []
@@ -142,7 +148,7 @@ const selection = computed(() => {
   const minColumn = Math.min(state.startColumn, state.currentColumn)
   const maxColumn = Math.max(state.startColumn, state.currentColumn)
   return {
-    x: pad.left + minColumn * cellWidth,
+    x: plotLeft.value + minColumn * cellWidth,
     width: (maxColumn - minColumn + 1) * cellWidth,
   }
 })
@@ -179,7 +185,7 @@ function speckle(column: number, row: number): number {
 }
 
 function xOfColumn(column: number): number {
-  return pad.left + (column + 0.5) * cellWidth
+  return plotLeft.value + (column + 0.5) * cellWidth
 }
 
 function yOfRow(row: number): number {
@@ -233,19 +239,20 @@ function pointerRatio(event: PointerEvent): number | null {
   point.x = event.clientX
   point.y = event.clientY
   const local = point.matrixTransform(matrix.inverse())
-  return (local.x - pad.left) / plotWidth
+  return (local.x - plotLeft.value) / plotWidth.value
 }
 
 function columnForPointer(event: PointerEvent, allowOutside = false): number | null {
   const ratio = pointerRatio(event)
   if (ratio == null) return null
   if (!allowOutside && (ratio < 0 || ratio > 1)) return null
-  return Math.min(columns - 1, Math.max(0, Math.floor(ratio * columns)))
+  return Math.min(activeColumns.value - 1, Math.max(0, Math.floor(ratio * activeColumns.value)))
 }
 
 const geometry = computed(() => {
   const seriesList = visibleSeries.value
   const points = visiblePoints.value
+  const columnCount = activeColumns.value
   const first = points[0]
   const last = points.at(-1)
   if (!seriesList.length || !first || !last) return null
@@ -404,12 +411,12 @@ const geometry = computed(() => {
   })
   const columnForTime = (day: string): number => {
     const ratio = (Date.parse(`${day}T00:00:00Z`) - startMs) / Math.max(endMs - startMs, 1)
-    const column = Math.round(ratio * columns - 0.5)
-    return Math.min(columns - 1, Math.max(0, column))
+    const column = Math.round(ratio * columnCount - 0.5)
+    return Math.min(columnCount - 1, Math.max(0, column))
   }
   const columnForIndex = (index: number): number => {
-    const column = Math.floor((index / points.length) * columns)
-    return Math.min(columns - 1, Math.max(0, column))
+    const column = Math.floor((index / points.length) * columnCount)
+    return Math.min(columnCount - 1, Math.max(0, column))
   }
 
   const makeTicks = (bounds: Omit<AxisInfo, 'axis'>) =>
@@ -440,7 +447,7 @@ const geometry = computed(() => {
     gridCoords.push(x, y)
   }
   for (const tick of ticks) {
-    for (let column = 0; column < columns; column += 4) {
+    for (let column = 0; column < columnCount; column += 4) {
       pushGridDot(xOfColumn(column), tick.y)
     }
   }
@@ -459,8 +466,8 @@ const geometry = computed(() => {
     const lineCoords: number[][] = Array.from({ length: phaseCount }, () => [])
     let previousRow: number | null = null
 
-    for (let column = 0; column < columns; column++) {
-      const sample = sampleChartColumn(seriesPoints, column, columns, series.line)
+    for (let column = 0; column < columnCount; column++) {
+      const sample = sampleChartColumn(seriesPoints, column, columnCount, series.line)
       const bucketValue = sample?.value ?? 0
       const x = xOfColumn(column)
       const lineRow = rowForAxisValue(bucketValue, axis)
@@ -544,8 +551,9 @@ const hover = computed<HoverState | null>(() => {
   const seriesList = visibleSeries.value
   const points = visiblePoints.value
   if (!geo || column == null || !points.length || !seriesList.length) return null
+  const columnCount = activeColumns.value
   const samples = seriesList.map(series =>
-    sampleChartColumn(series.visiblePoints, column, columns, series.line),
+    sampleChartColumn(series.visiblePoints, column, columnCount, series.line),
   )
   const primarySample = samples[0]
   if (!primarySample) return null
@@ -578,7 +586,7 @@ const hover = computed<HoverState | null>(() => {
   const lineHeight = 14
   const boxWidth = Math.max(124, ...lines.map(text => text.length * 7.2 + 16))
   const boxHeight = 8 + lines.length * lineHeight
-  let boxX = column > columns / 2 ? xOfColumn(column) - boxWidth - 8 : xOfColumn(column) + 10
+  let boxX = column > columnCount / 2 ? xOfColumn(column) - boxWidth - 8 : xOfColumn(column) + 10
   if (boxX < pad.left) boxX = xOfColumn(column) + 10
   if (boxX + boxWidth > width - pad.right) boxX = width - pad.right - boxWidth
   let boxY = primaryY - boxHeight - 10
@@ -763,23 +771,24 @@ function applyZoom(minColumn: number, maxColumn: number): void {
   const points = visiblePoints.value
   const length = points.length
   if (length < 2) return
+  const columnCount = activeColumns.value
 
   let startOffset: number
   let endOffset: number
-  if (length >= columns) {
-    startOffset = Math.min(length - 1, Math.floor((minColumn / columns) * length))
+  if (length >= columnCount) {
+    startOffset = Math.min(length - 1, Math.floor((minColumn / columnCount) * length))
     endOffset = Math.min(
       length - 1,
-      Math.max(startOffset, Math.ceil(((maxColumn + 1) / columns) * length) - 1),
+      Math.max(startOffset, Math.ceil(((maxColumn + 1) / columnCount) * length) - 1),
     )
   } else {
     startOffset = Math.min(
       length - 1,
-      Math.max(0, Math.round(((minColumn + 0.5) / columns) * (length - 1))),
+      Math.max(0, Math.round(((minColumn + 0.5) / columnCount) * (length - 1))),
     )
     endOffset = Math.min(
       length - 1,
-      Math.max(startOffset, Math.round(((maxColumn + 0.5) / columns) * (length - 1))),
+      Math.max(startOffset, Math.round(((maxColumn + 0.5) / columnCount) * (length - 1))),
     )
   }
   if (endOffset <= startOffset) return
@@ -910,9 +919,9 @@ function handleDoubleClick(event: MouseEvent): void {
 
         <line
           v-if="geometry.zeroY != null"
-          :x1="pad.left"
+          :x1="plotLeft"
           :y1="geometry.zeroY"
-          :x2="xOfColumn(columns - 1)"
+          :x2="plotLeft + plotWidth"
           :y2="geometry.zeroY"
           class="zero-line"
         />
@@ -923,7 +932,7 @@ function handleDoubleClick(event: MouseEvent): void {
             :key="`l-${tick.value}`"
           >
             <text
-              :x="pad.left - 12"
+              :x="plotLeft - 12"
               :y="tick.y + 4"
               text-anchor="end"
               class="axis-text"
@@ -936,7 +945,7 @@ function handleDoubleClick(event: MouseEvent): void {
             :key="`r-${tick.value}`"
           >
             <text
-              :x="pad.left + plotWidth + 8"
+              :x="plotLeft + plotWidth + 8"
               :y="tick.y + 4"
               text-anchor="start"
               class="axis-text"
@@ -1011,7 +1020,7 @@ function handleDoubleClick(event: MouseEvent): void {
           <line
             :x1="xOfColumn(0) - guideDotSize / 2"
             :y1="hover.y"
-            :x2="xOfColumn(columns - 1) + guideDotSize / 2"
+            :x2="xOfColumn(activeColumns - 1) + guideDotSize / 2"
             :y2="hover.y"
             class="hover-line"
           />
