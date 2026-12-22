@@ -73,6 +73,20 @@ body.ui {
   min-width: 0;
 }
 
+.brand-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.brand-icon {
+  display: block;
+  flex: none;
+  width: clamp(2.1rem, 4vw, 3rem);
+  height: auto;
+}
+
 .brand-title {
   margin: 0;
   font-family: var(--ui-font-display);

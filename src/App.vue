@@ -460,13 +460,23 @@ onBeforeUnmount(() => {
   <div class="app">
     <header class="top">
       <div class="brand">
-        <h1 class="brand-title">
-          gistats<span
-            class="brand-dot"
+        <div class="brand-heading">
+          <img
+            class="brand-icon"
+            src="/favicon.svg"
+            alt=""
+            width="32"
+            height="32"
             aria-hidden="true"
-            >.</span
-          >
-        </h1>
+          />
+          <h1 class="brand-title">
+            gistats<span
+              class="brand-dot"
+              aria-hidden="true"
+              >.</span
+            >
+          </h1>
+        </div>
         <p class="brand-sub">Issue and pull request history for any public repository.</p>
       </div>
 
