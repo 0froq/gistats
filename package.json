@@ -45,6 +45,7 @@
     "@vitejs/plugin-vue": "catalog:dev",
     "oxlint-flat-config": "catalog:dev",
     "typescript": "catalog:dev",
+    "vite-plugin-vue-devtools": "catalog:dev",
     "vite-plus": "catalog:dev",
     "void": "catalog:dev",
     "vue-tsc": "catalog:dev"

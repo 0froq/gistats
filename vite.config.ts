@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig, globalIgnores, recommended } from 'oxlint-flat-config/vite-plus'
+import VueDevTools from 'vite-plugin-vue-devtools'
 import { voidPlugin } from 'void'
 import { createLocalHandler } from './lib/local-app.mjs'
 
@@ -35,7 +36,7 @@ function localApiPlugin() {
 }
 
 export default defineConfig({
-  plugins: [vue(), localApiPlugin(), voidPlugin()],
+  plugins: [vue(), VueDevTools(), localApiPlugin(), voidPlugin()],
   fmt: {
     semi: false,
     singleQuote: true,
