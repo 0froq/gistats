@@ -247,9 +247,8 @@ const chartSeries = computed(() => {
 
 const colorNote = computed(() => {
   if (colorSource.value !== 'repo') return ''
-  if (avatarLoading.value) return 'reading icon…'
-  if (avatarPalette.value) return 'from repo icon'
-  if (avatarOwner.value) return 'preset fallback'
+  if (avatarLoading.value) return 'reading owner icon…'
+  if (!avatarPalette.value && avatarOwner.value) return 'preset fallback'
   return ''
 })
 
@@ -647,7 +646,7 @@ onBeforeUnmount(() => {
                 style="font-size: 0.78rem"
                 @update:modelValue="active => handleColorSourceToggle('repo', active)"
               >
-                Repo icon
+                Owner icon
               </ToggleButton>
               <ToggleButton
                 :model-value="colorSource === 'custom'"
