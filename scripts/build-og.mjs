@@ -89,7 +89,7 @@ function renderOgSvg(data) {
   const closed = sum(data.closed)
   const open = data.open?.at(-1)?.v ?? 0
   const footerStats = `${opened} opened · ${closed} closed · ${open} open`
-  const siteUrl = 'gistats.sayhola.workers.dev'
+  const siteUrl = 'gistats.froq.me'
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">
   <defs>

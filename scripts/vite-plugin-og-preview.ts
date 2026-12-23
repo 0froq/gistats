@@ -47,7 +47,7 @@ function ogPreviewHtml(): string {
       <div class="card">
         <img src="/og.png?v=${stamp}" width="1200" height="630" alt="gistats OG image" />
         <div class="meta">
-          <span class="domain">gistats.sayhola.workers.dev</span>
+          <span class="domain">gistats.froq.me</span>
           <span class="title">gistats · issue and PR history</span>
           <span class="desc">Open issues and pull requests over time for any public repository.</span>
         </div>
