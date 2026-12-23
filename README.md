@@ -216,3 +216,7 @@ pnpm run publish:initial
 - The hosted instance is best-effort. Worker free request quota and GitHub fetch quota can throttle or delay new repos and refreshes. Cached data keeps serving when GitHub quota is exhausted.
 - Large repositories can hit the 400 page fetch cap and are recorded as `REPO_TOO_LARGE`.
 - Only a small prewarmed seed list is indexed in `/v1/repos`. Any other public repo is fetched on demand when requested.
+
+## Acknowledgements
+
+- [@thecuvii's post on X](https://x.com/thecuvii/status/2133155669121610057)
