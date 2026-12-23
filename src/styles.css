@@ -269,8 +269,8 @@ body.ui {
 
 .color-picker {
   width: 2rem;
-  height: 1.85rem;
-  padding: 2px;
+  height: 1.6rem;
+  padding: 1px;
   border: 1px solid var(--ui-line-strong);
   border-radius: var(--ui-radius);
   background: none;
