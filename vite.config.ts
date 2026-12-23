@@ -5,6 +5,7 @@ import { defineConfig, globalIgnores, recommended } from 'oxlint-flat-config/vit
 import VueDevTools from 'vite-plugin-vue-devtools'
 import { voidPlugin } from 'void'
 import { createLocalHandler } from './lib/local-app.mjs'
+import ogPreviewPlugin from './scripts/vite-plugin-og-preview'
 
 interface MiddlewareServer {
   middlewares: {
@@ -36,7 +37,7 @@ function localApiPlugin() {
 }
 
 export default defineConfig({
-  plugins: [vue(), VueDevTools(), localApiPlugin(), voidPlugin()],
+  plugins: [vue(), VueDevTools(), localApiPlugin(), ogPreviewPlugin(), voidPlugin()],
   fmt: {
     semi: false,
     singleQuote: true,
@@ -47,6 +48,8 @@ export default defineConfig({
       'data/**',
       'dist/**',
       'public/seed/**',
+      'public/og.png',
+      'scripts/og/**',
       'coverage/**',
       '.artideck/**',
       'AGENTS.md',
@@ -59,6 +62,7 @@ export default defineConfig({
       'vendor/ui',
       'data',
       'public/seed',
+      'scripts/og',
       'node_modules',
       '.artideck',
     ]),

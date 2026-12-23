@@ -152,6 +152,24 @@ Repositories already present in `data/cache` are reused. Commit the regenerated 
 
 New repositories are fetched in the browser directly from the GitHub API with the signed-in user's token and cached in `localStorage` (24 hours). The cached repositories are listed under **Your cache** and remain selectable without signing in.
 
+## OG image
+
+`public/og.png` is a 1200×630 Open Graph image. Its background is the issue-open timeline of `devframes/devframe`; foreground copy, brand and metadata are rendered from `scripts/build-og.mjs`.
+
+To regenerate the PNG after editing the template:
+
+```bash
+pnpm og:build
+```
+
+To refresh the background data from GitHub first (needs a token):
+
+```bash
+GITHUB_TOKEN=$(gh auth token) node scripts/build-og.mjs --fetch
+```
+
+While the dev server is running, open `/__og` or use the **OG Image** tab in Vue DevTools to preview the card and its social metadata.
+
 Local values live in `.env` for development and are not uploaded by deploy. Use `pnpm start` only when you want the standalone Node API server on port 8787.
 
 ## Self-host template

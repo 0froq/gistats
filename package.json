@@ -20,6 +20,7 @@
     "start:fixed": "END_DATE=2026-12-16 node server.mjs",
     "fetch:repo": "node scripts/fetch-repo.mjs",
     "seed:build": "node scripts/build-seed.mjs",
+    "og:build": "node scripts/build-og.mjs",
     "publish:initial": "node scripts/publish-initial.mjs",
     "release": "bumpp",
     "prepare": "void prepare"
@@ -33,8 +34,10 @@
     "vue": "catalog:prod"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "catalog:dev",
     "@vitejs/plugin-vue": "catalog:dev",
+    "@vue/devtools-kit": "catalog:dev",
     "bumpp": "catalog:dev",
     "oxlint-flat-config": "catalog:dev",
     "typescript": "catalog:dev",
