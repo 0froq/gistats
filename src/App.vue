@@ -251,7 +251,7 @@ const chartSeries = computed(() => {
     else color = METRIC_COLORS[theme.value][def.value]
     return {
       key: def.value,
-      label: def.label,
+      label: `${def.label} · ${modeConfig.value.noun}`,
       points: series.points,
       color,
     }
