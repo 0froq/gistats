@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "source": {
+    "name": "gistats",
+    "workers_dev": true,
+    "preview_urls": true,
+    "compatibility_date": "2026-12-01",
+    "compatibility_flags": ["nodejs_compat"],
+    "observability": {
+      "enabled": true,
+      "traces": {
+        "enabled": true
+      }
+    }
+  },
+  "resolved": {
+    "name": "gistats",
+    "workers_dev": true,
+    "preview_urls": true,
+    "compatibility_date": "2026-12-01",
+    "compatibility_flags": ["nodejs_compat"],
+    "observability": {
+      "enabled": true,
+      "traces": {
+        "enabled": true
+      }
+    },
+    "account_id": "9780854572847b5ed0aa040c4d511043"
+  },
+  "text": "{\n  \"name\": \"gistats\",\n  \"workers_dev\": true,\n  \"preview_urls\": true,\n  \"compatibility_date\": \"2026-12-01\",\n  \"compatibility_flags\": [\n    \"nodejs_compat\"\n  ],\n  \"observability\": {\n    \"enabled\": true,\n    \"traces\": {\n      \"enabled\": true\n    }\n  },\n  \"account_id\": \"9780854572847b5ed0aa040c4d511043\"\n}\n"
+}

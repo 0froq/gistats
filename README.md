@@ -131,7 +131,7 @@ Deploys run through Cloudflare Workers Builds with the repository's GitHub conne
 
 - Build command: empty (`void deploy` runs `inference.build` itself).
 - Deploy command: `pnpm exec void deploy --platform cloudflare`.
-- Build environment variable: `NODE_VERSION=24.21.0`. Add `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` as build variables when Cloudflare Access protects the `/__void/ready` probe.
+- Build environment variable: `NODE_VERSION=24.22.1`. Add `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` as build variables when Cloudflare Access protects the `/__void/ready` probe.
 - Credentials: Workers Builds injects `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` into the build environment. No repository secret is needed.
 
 Server values declared in `env.ts` are Cloudflare secrets, not plain `vars`:

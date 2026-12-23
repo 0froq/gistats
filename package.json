@@ -44,7 +44,7 @@
     "vue-tsc": "catalog:dev"
   },
   "engines": {
-    "node": "^24.21.0 || >=26.0.0"
+    "node": "^24.22.0 || >=26.12.0"
   },
   "packageManager": "pnpm@12.11.2"
 }

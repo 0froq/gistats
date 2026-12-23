@@ -32,7 +32,7 @@ catalogs:
     typescript: ~5.9.3
     vite-plugin-vue-devtools: ^8.2.1
     vite-plus: 1.11.0
-    void: 1.1.12
+    void: 1.18.1
     vue-tsc: 3.4.1
 
 permissions:
