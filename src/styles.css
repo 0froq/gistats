@@ -107,6 +107,31 @@ body.ui {
   font-size: 0.95rem;
 }
 
+.brand-source {
+  display: inline-block;
+  margin-top: 0.45rem;
+  color: var(--ui-muted);
+  font-family: var(--ui-font-meta);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition:
+    color var(--ui-dur) var(--ui-ease),
+    border-color var(--ui-dur) var(--ui-ease);
+}
+
+.brand-source:hover,
+.brand-source:focus-visible {
+  color: var(--ui-fg);
+  border-bottom-color: var(--ui-line-strong);
+}
+
+.brand-source:focus-visible {
+  outline: 1px solid var(--ui-line-strong);
+  outline-offset: 3px;
+}
+
 .repo-form {
   display: flex;
   align-items: flex-end;

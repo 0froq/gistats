@@ -561,6 +561,14 @@ onBeforeUnmount(() => {
           </h1>
         </div>
         <p class="brand-sub">Issue and pull request history for any public repository.</p>
+        <a
+          class="brand-source"
+          href="https://github.com/0froq/gistats"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Source on GitHub ↗
+        </a>
       </div>
 
       <div class="top-actions">
