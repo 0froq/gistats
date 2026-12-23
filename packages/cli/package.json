@@ -1,0 +1,19 @@
+{
+  "name": "gistats-cli",
+  "version": "0.1.0",
+  "description": "Command-line interface for gistats",
+  "bin": {
+    "gistats": "./bin.mjs"
+  },
+  "files": [
+    "bin.mjs",
+    "README.md"
+  ],
+  "type": "module",
+  "dependencies": {
+    "gistats": "workspace:^"
+  },
+  "engines": {
+    "node": "^24.21.0 || >=26.0.0"
+  }
+}

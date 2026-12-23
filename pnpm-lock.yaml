@@ -253,6 +253,12 @@ importers:
         specifier: catalog:dev
         version: 3.4.1(typescript@5.9.3)
 
+  packages/cli:
+    dependencies:
+      gistats:
+        specifier: workspace:^
+        version: link:../gistats
+
   packages/gistats: {}
 
 packages:

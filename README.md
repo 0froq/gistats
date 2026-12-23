@@ -8,6 +8,12 @@ GitHub issue and PR history as daily time series. One data model and API contrac
 
 The site is a Vue 3 + Vite SPA built with `@froq/ui` (`vendor/ui`) and deployed with Void. The repo argument is a URL parameter. Any public repository can be queried.
 
+The repository is a pnpm workspace:
+
+- `packages/gistats`: publishable core package, no UI dependencies.
+- `packages/cli`: publishable `gistats-cli` command.
+- Root: the Vue site, local API middleware and Cloudflare Worker.
+
 ## Local development
 
 ```bash
@@ -29,12 +35,20 @@ pnpm build
 - **Frontend:** Vue 3 SPA, Vite, TypeScript, `@froq/ui` tokens and components, Geist and Instrument Serif fonts.
 - **Server:** Void app route `routes/v1/[...path].ts` on Cloudflare Workers. `env.ts` declares the typed env surface.
 - **Toolchain:** pnpm, vite-plus (`vp lint`, `vp fmt`, `vp build`), oxlint-flat-config, vue-tsc.
-- **Core package:** `index.mjs` and `lib/*.mjs` export `fetchRepoDaily`, `sliceTimeline`, and helpers for GHFS and other local consumers.
+- **Core package:** `packages/gistats` exports `fetchRepoDaily`, `buildDaily`, `sliceTimeline`, `summarizeDaily`, `toIndexEntry` and helpers for GHFS and other local consumers.
+- **CLI:** `packages/cli` exposes the `gistats` command via `gistats-cli`.
 
 ## Core package
 
 ```js
-import { fetchRepoDaily, sliceTimeline } from 'gistats'
+import {
+  buildDaily,
+  fetchRepoDaily,
+  normalizeRange,
+  sliceTimeline,
+  summarizeDaily,
+  toIndexEntry,
+} from 'gistats'
 
 const daily = await fetchRepoDaily({
   owner: 'vuejs',
@@ -46,11 +60,26 @@ const timeline = sliceTimeline(daily, {
   from: '2026-01-01',
   to: '2026-01-31',
 })
+
+const summary = summarizeDaily(daily)
+const indexEntry = toIndexEntry(daily)
+const range = normalizeRange('2026-01-01', '2026-01-31')
+const rebuilt = buildDaily([], { repo: 'vuejs/language-tools' })
 ```
 
-`fetchRepoDaily` follows GitHub REST pagination up to 400 pages and maps `403`/`429` to `RATE_LIMIT` and `404` to `NOT_FOUND`. `sliceTimeline` validates and clamps date ranges.
+`fetchRepoDaily` follows GitHub REST pagination up to 400 pages and maps `403`/`429` to `RATE_LIMIT` and `404` to `NOT_FOUND`. `sliceTimeline` validates and clamps date ranges. See [`packages/gistats/README.md`](packages/gistats/README.md) for the full API.
 
 GHFS is expected to use this package with each user's local GitHub token to compute its own sync cadence from the daily `created` counts.
+
+## CLI
+
+```bash
+npx gistats-cli vuejs/language-tools --from 2026-09-01 --to 2026-12-16
+npx gistats-cli vuejs/language-tools --summary
+npx gistats-cli vuejs/language-tools --daily --compact
+```
+
+Set `GITHUB_TOKEN` or pass `--token` for higher GitHub rate limits. See [`packages/cli/README.md`](packages/cli/README.md).
 
 ## API
 
@@ -109,7 +138,7 @@ Local values live in `.env` for development and are not uploaded by deploy. Use 
 
 The repo itself is the template. To self-host an instance in another repository:
 
-1. Copy the Void app (`src/`, `routes/`, `env.ts`, `void.config.ts`, `vite.config.ts`), `lib/`, `scripts/fetch-repo.mjs`, `index.mjs`, `config/seed-repos.json`, and `.github/workflows/fetch-repo.yml` plus `.github/workflows/squash-data.yml`.
+1. Copy the workspace root (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`), the Void app (`src/`, `routes/`, `env.ts`, `void.config.ts`, `vite.config.ts`), `lib/`, `packages/gistats/`, `scripts/fetch-repo.mjs`, `config/seed-repos.json`, and `.github/workflows/fetch-repo.yml` plus `.github/workflows/squash-data.yml`.
 2. Create a `data` branch for cached JSON and seed list entries.
 3. Set `GISTATS_GITHUB_TOKEN` in Actions secrets with read access to public repositories.
 4. Deploy with `void deploy --platform cloudflare` and set the secret values from `env.ts`.
