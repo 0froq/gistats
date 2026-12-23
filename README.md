@@ -136,7 +136,7 @@ Deploys run through Cloudflare Workers Builds with the repository's GitHub conne
 
 Server values declared in `env.ts` are Cloudflare secrets, not plain `vars`:
 
-- `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`, used by the GitHub OAuth sign-in routes. Register a GitHub OAuth App with callback URL `<origin>/auth/github/callback`, expose `GITHUB_OAUTH_CLIENT_ID` as a build variable, and set `GITHUB_OAUTH_CLIENT_SECRET` with `pnpm exec void secret put GITHUB_OAUTH_CLIENT_SECRET`. No OAuth scopes are requested; a signed-in user can read public repositories with their own GitHub API quota.
+- `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`, used by the GitHub OAuth sign-in routes. Register a GitHub OAuth App with callback URL `<origin>/auth/github/callback` and set both with `pnpm exec void secret put GITHUB_OAUTH_CLIENT_ID` and `pnpm exec void secret put GITHUB_OAUTH_CLIENT_SECRET` (or add them as Worker secrets in the Cloudflare dashboard). No OAuth scopes are requested; a signed-in user can read public repositories with their own GitHub API quota.
 - `DATA_BASE_URL`, `GITHUB_REPO` and `GITHUB_TOKEN` for the hosted `/v1` API routes (not used by the website).
 - Optional API settings: `GITHUB_REF`, `FETCH_WORKFLOW`, `CACHE_TTL_HOURS`, `ERROR_RETRY_TTL_HOURS`, `IP_RATE_LIMIT_MAX`, `IP_RATE_LIMIT_WINDOW_MS`, `RETRY_AFTER_SECONDS`, `TRIGGER_THROTTLE_MS`.
 
