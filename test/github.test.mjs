@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fetchRepoDaily } from '../index.mjs'
+import { fetchRepoDaily } from 'gistats'
 
 function jsonResponse(body, options = {}) {
   return new Response(JSON.stringify(body), {

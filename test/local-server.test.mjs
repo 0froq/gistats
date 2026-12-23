@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { buildRepoDaily } from '../index.mjs'
+import { buildRepoDaily } from 'gistats'
 import { createLocalServer } from '../lib/local-app.mjs'
 import { readRepoEntry, writeRepoData } from '../lib/store.mjs'
 

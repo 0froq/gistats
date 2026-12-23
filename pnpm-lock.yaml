@@ -221,6 +221,9 @@ importers:
       '@froq/ui':
         specifier: file:vendor/ui
         version: file:vendor/ui(vue@3.5.47(typescript@5.9.3))
+      gistats:
+        specifier: workspace:*
+        version: link:packages/gistats
       vue:
         specifier: catalog:prod
         version: 3.5.47(typescript@5.9.3)
@@ -249,6 +252,8 @@ importers:
       vue-tsc:
         specifier: catalog:dev
         version: 3.4.1(typescript@5.9.3)
+
+  packages/gistats: {}
 
 packages:
 

@@ -1,5 +1,4 @@
-import { repoMetadata, sliceTimeline, validateRangeInput } from '../lib/core.mjs'
-import { cacheKey } from '../lib/series.mjs'
+import { cacheKey, repoMetadata, sliceTimeline, validateRangeInput } from 'gistats'
 
 const SEGMENT_RE = /^[A-Za-z0-9_.-]+$/
 

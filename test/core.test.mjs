@@ -7,7 +7,7 @@ import {
   repoMetadata,
   buildIndexEntry,
   validateRangeInput,
-} from '../index.mjs'
+} from 'gistats'
 
 const items = [
   { c: '2026-01-01T10:00:00Z', x: '2026-01-03T05:00:00Z', p: false },

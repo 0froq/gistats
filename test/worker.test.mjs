@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildRepoDaily, repoMetadata, sliceTimeline } from '../index.mjs'
+import { buildRepoDaily, repoMetadata, sliceTimeline } from 'gistats'
 import { createWorkerHandler } from '../worker/handler.mjs'
 
 const data = buildRepoDaily(

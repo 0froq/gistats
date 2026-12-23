@@ -1,21 +1,9 @@
 {
-  "name": "gistats",
+  "name": "gistats-site",
   "version": "0.1.0",
-  "description": "GitHub issue and PR timeline API and embeddable core",
-  "files": [
-    "index.mjs",
-    "lib",
-    "worker",
-    "scripts",
-    "config",
-    "README.md"
-  ],
+  "private": true,
+  "description": "Site and Cloudflare API for gistats",
   "type": "module",
-  "main": "./index.mjs",
-  "exports": {
-    ".": "./index.mjs",
-    "./series": "./lib/series.mjs"
-  },
   "scripts": {
     "dev": "vp dev",
     "build": "vp build",
@@ -38,6 +26,7 @@
     "@fontsource-variable/geist-mono": "catalog:prod",
     "@fontsource/instrument-serif": "catalog:prod",
     "@froq/ui": "file:vendor/ui",
+    "gistats": "workspace:*",
     "vue": "catalog:prod"
   },
   "devDependencies": {
