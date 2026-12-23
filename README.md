@@ -145,6 +145,19 @@ The repo itself is the template. To self-host an instance in another repository:
 
 No Cloudflare D1, KV, or R2 storage is used. Each repository owns its own data branch, token, and quota.
 
+## Publishing
+
+`.github/workflows/publish.yml` publishes `gistats` and `gistats-cli` to npm on a published GitHub Release or manual workflow dispatch. It uses npm Trusted Publishing with OIDC, so no `NPM_TOKEN` secret is stored.
+
+Configure Trusted Publishing on npm for both packages with these values:
+
+- Publisher: GitHub Actions
+- Repository: `0froq/gistats`
+- Workflow filename: `publish.yml`
+- Environment name: leave empty
+
+Each package is skipped when that exact version already exists on npm.
+
 ## Limits
 
 - Stock is approximated from `created_at` and `closed_at`. Reopen history is not reconstructed.

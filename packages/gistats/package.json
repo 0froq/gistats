@@ -2,6 +2,11 @@
   "name": "gistats",
   "version": "0.1.0",
   "description": "GitHub issue and PR timeline API and embeddable core",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/0froq/gistats.git",
+    "directory": "packages/gistats"
+  },
   "files": [
     "index.mjs",
     "index.d.mts",

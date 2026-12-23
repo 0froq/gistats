@@ -1,0 +1,61 @@
+name: Publish packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Ensure trusted-publishing capable npm
+        run: npm install -g npm@11
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check
+      - run: pnpm test
+      - name: Pack packages
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/gistats-pack/core /tmp/gistats-pack/cli
+          pnpm --filter gistats pack \
+            --pack-destination /tmp/gistats-pack/core
+          pnpm --filter gistats-cli pack \
+            --pack-destination /tmp/gistats-pack/cli
+      - name: Publish packages
+        run: |
+          set -euo pipefail
+          publish() {
+            local pkg="$1"
+            local tarball="$2"
+            local name version
+            read -r name version < <(
+              node -e '
+                const pkg = require(`./${process.argv[1]}/package.json`)
+                console.log(`${pkg.name} ${pkg.version}`)
+              ' "$pkg"
+            )
+            if npm view "${name}@${version}" version \
+              --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+              echo "${name}@${version} is already published, skipping"
+              return
+            fi
+            npm publish "$tarball" \
+              --access public \
+              --provenance \
+              --registry=https://registry.npmjs.org
+          }
+          publish packages/gistats /tmp/gistats-pack/core/gistats-*.tgz
+          publish packages/cli /tmp/gistats-pack/cli/gistats-cli-*.tgz
