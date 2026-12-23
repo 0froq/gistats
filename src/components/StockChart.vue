@@ -119,6 +119,8 @@ const hoveredColumn = ref<number | null>(null)
 const drag = ref<DragState | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 const chartRef = ref<HTMLDivElement | null>(null)
+const copyState = ref<'idle' | 'copied' | 'failed'>('idle')
+let copyResetTimer: ReturnType<typeof setTimeout> | null = null
 const phaseCount = 36
 const shimmerDurations = Array.from(
   { length: phaseCount },
@@ -951,10 +953,10 @@ function exportFileName(): string {
   return `${slug || 'gistats-chart'}.png`
 }
 
-async function exportPng(): Promise<void> {
+async function renderExportCanvas(): Promise<HTMLCanvasElement | null> {
   const scope = chartRef.value
   const geo = geometry.value
-  if (!scope || !geo) return
+  if (!scope || !geo) return null
   try {
     await document.fonts.ready
   } catch {
@@ -979,7 +981,7 @@ async function exportPng(): Promise<void> {
   canvas.width = width * scale
   canvas.height = (chartOffset + height + footerHeight) * scale
   const ctx = canvas.getContext('2d')
-  if (!ctx) return
+  if (!ctx) return null
 
   ctx.fillStyle = colors.background
   ctx.fillRect(0, 0, canvas.width, canvas.height)
@@ -1009,7 +1011,26 @@ async function exportPng(): Promise<void> {
     drawExportFooter(ctx, exportMeta, colors, metaFont)
     ctx.restore()
   }
+  return canvas
+}
 
+function setCopyState(state: 'idle' | 'copied' | 'failed'): void {
+  copyState.value = state
+  if (copyResetTimer) {
+    clearTimeout(copyResetTimer)
+    copyResetTimer = null
+  }
+  if (state !== 'idle') {
+    copyResetTimer = setTimeout(() => {
+      copyState.value = 'idle'
+      copyResetTimer = null
+    }, 1600)
+  }
+}
+
+async function exportPng(): Promise<void> {
+  const canvas = await renderExportCanvas()
+  if (!canvas) return
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
   if (!blob) return
   const url = URL.createObjectURL(blob)
@@ -1021,6 +1042,21 @@ async function exportPng(): Promise<void> {
   link.click()
   link.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+async function copyPng(): Promise<void> {
+  try {
+    const canvas = await renderExportCanvas()
+    if (!canvas) throw new Error('No chart canvas')
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
+    if (!blob || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+      throw new Error('Clipboard images unavailable')
+    }
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+    setCopyState('copied')
+  } catch {
+    setCopyState('failed')
+  }
 }
 
 function sizeCanvas(): void {
@@ -1104,6 +1140,7 @@ onBeforeUnmount(() => {
   resizeObserver?.disconnect()
   themeObserver?.disconnect()
   motionQuery?.removeEventListener?.('change', handleMotionChange)
+  if (copyResetTimer) clearTimeout(copyResetTimer)
 })
 
 function applyZoom(minColumn: number, maxColumn: number): void {
@@ -1400,6 +1437,19 @@ function handleDoubleClick(event: MouseEvent): void {
         </button>
         <button
           type="button"
+          class="chart-action chart-copy"
+          @click="copyPng"
+        >
+          {{
+            copyState === 'copied'
+              ? 'Copied'
+              : copyState === 'failed'
+                ? 'Copy failed'
+                : 'Copy image'
+          }}
+        </button>
+        <button
+          type="button"
           class="chart-action"
           @click="exportPng"
         >
@@ -1582,6 +1632,11 @@ function handleDoubleClick(event: MouseEvent): void {
 
 .chart-action:hover {
   border-color: var(--ui-fg);
+}
+
+.chart-copy {
+  min-width: 5.5rem;
+  text-align: center;
 }
 
 .chart-hint {
