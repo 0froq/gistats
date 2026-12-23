@@ -125,7 +125,11 @@ Example response:
 pnpm deploy
 ```
 
-This runs `void deploy --platform cloudflare` using `void.config.ts`. Server values declared in `env.ts` are Cloudflare secrets, not plain `vars`:
+This runs `void deploy --platform cloudflare` using `void.config.ts`.
+
+Pushes to `main` also deploy through `.github/workflows/deploy.yml`. Add a `CLOUDFLARE_API_TOKEN` repository secret with Worker deploy access. Optional variables and secrets: `CLOUDFLARE_WORKERS_SUBDOMAIN` (repository variable), `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` when Cloudflare Access protects the Worker.
+
+Server values declared in `env.ts` are Cloudflare secrets, not plain `vars`:
 
 - `DATA_BASE_URL`, base URL of the data branch `v1` directory.
 - `GITHUB_REPO`, host repository in `owner/repo` form.
