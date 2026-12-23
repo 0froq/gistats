@@ -211,6 +211,19 @@ watch(repoIconUrl, () => {
   repoIconFailed.value = false
 })
 
+const chartExportMeta = computed(() => ({
+  repo: payload.value?.repo ?? currentRepo.value,
+  meta: repoMeta.value,
+  iconUrl: repoIconUrl.value && !repoIconFailed.value ? repoIconUrl.value : '',
+  stats: [
+    { label: 'Peak', value: peakText.value },
+    { label: 'Now', value: nowText.value },
+    { label: 'Source', value: sourceText.value },
+  ],
+  footnote:
+    'Stock is approximated from created_at and closed_at only. Reopen history is not reconstructed.',
+}))
+
 const repoColor = computed<string | null>(() => {
   const palette = avatarPalette.value
   if (!palette) return null
@@ -721,6 +734,7 @@ onBeforeUnmount(() => {
             :label="`${chartLabel} for ${payload.repo}`"
             :show-peak="showPeak"
             :show-end="showEnd"
+            :export-meta="chartExportMeta"
           />
         </div>
 

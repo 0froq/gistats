@@ -16,12 +16,21 @@ interface VisibleSeries extends ChartSeries {
   visiblePoints: DailyPoint[]
 }
 
+interface ExportMeta {
+  repo: string
+  meta: string
+  iconUrl?: string
+  stats: { label: string; value: string }[]
+  footnote: string
+}
+
 interface Props {
   series: ChartSeries[]
   tone: 'issues' | 'prs' | 'discussions'
   label: string
   showPeak: boolean
   showEnd: boolean
+  exportMeta?: ExportMeta | null
 }
 
 interface Marker {
@@ -712,6 +721,7 @@ interface ExportColors {
   background: string
   foreground: string
   muted: string
+  line: string
   lineStrong: string
 }
 
@@ -747,6 +757,89 @@ function roundedRectPath(
   ctx.arcTo(x, y + height, x, y, radius)
   ctx.arcTo(x, y, x + width, y, radius)
   ctx.closePath()
+}
+
+async function loadExportIcon(url?: string): Promise<HTMLImageElement | null> {
+  if (!url) return null
+  const image = new Image()
+  image.decoding = 'async'
+  try {
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve()
+      image.onerror = () => reject(new Error('icon load failed'))
+      image.src = url
+    })
+    return image
+  } catch {
+    return null
+  }
+}
+
+function drawExportHeader(
+  ctx: CanvasRenderingContext2D,
+  meta: ExportMeta,
+  colors: ExportColors,
+  metaFont: string,
+  icon: HTMLImageElement | null,
+): void {
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  ctx.font = `11px ${metaFont}`
+  ctx.fillStyle = colors.muted
+  ctx.fillText('REPOSITORY', pad.left, 24)
+
+  const iconSize = 24
+  const iconX = pad.left
+  const iconY = 36
+  let nameX = pad.left
+  if (icon && icon.naturalWidth > 0) {
+    ctx.save()
+    roundedRectPath(ctx, iconX, iconY, iconSize, iconSize, 2)
+    ctx.clip()
+    const side = Math.min(icon.naturalWidth, icon.naturalHeight)
+    const sx = (icon.naturalWidth - side) / 2
+    const sy = (icon.naturalHeight - side) / 2
+    ctx.drawImage(icon, sx, sy, side, side, iconX, iconY, iconSize, iconSize)
+    ctx.restore()
+    ctx.strokeStyle = colors.line
+    ctx.lineWidth = 1
+    roundedRectPath(ctx, iconX + 0.5, iconY + 0.5, iconSize - 1, iconSize - 1, 2)
+    ctx.stroke()
+    nameX = iconX + iconSize + 10
+  }
+  ctx.font = `500 22px ${metaFont}`
+  ctx.fillStyle = colors.foreground
+  ctx.textBaseline = 'middle'
+  ctx.fillText(meta.repo, nameX, iconY + iconSize / 2)
+  ctx.font = `12px ${metaFont}`
+  ctx.fillStyle = colors.muted
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillText(meta.meta, pad.left, iconY + iconSize + 20)
+}
+
+function drawExportFooter(
+  ctx: CanvasRenderingContext2D,
+  meta: ExportMeta,
+  colors: ExportColors,
+  metaFont: string,
+): void {
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  const columnWidth = (width - pad.left - pad.right) / Math.max(meta.stats.length, 1)
+  for (let index = 0; index < meta.stats.length; index++) {
+    const stat = meta.stats[index]
+    if (!stat) continue
+    const x = pad.left + columnWidth * index
+    ctx.font = `11px ${metaFont}`
+    ctx.fillStyle = colors.muted
+    ctx.fillText(stat.label.toUpperCase(), x, 22)
+    ctx.font = `14px ${metaFont}`
+    ctx.fillStyle = colors.foreground
+    ctx.fillText(stat.value, x, 46)
+  }
+  ctx.font = `11px ${metaFont}`
+  ctx.fillStyle = colors.muted
+  ctx.fillText(meta.footnote, pad.left, 76)
 }
 
 function drawExportLegend(
@@ -871,33 +964,51 @@ async function exportPng(): Promise<void> {
     background: readCssColor(scope, '--ui-bg', '#111113'),
     foreground: readCssColor(scope, '--ui-fg', '#f2f0ea'),
     muted: readCssColor(scope, '--ui-muted', '#918f88'),
+    line: readCssColor(scope, '--ui-line', 'rgba(242, 240, 234, 0.1)'),
     lineStrong: readCssColor(scope, '--ui-line-strong', '#918f88'),
   }
   const metaFont = readMetaFont(scope)
+  const exportMeta = props.exportMeta ?? null
+  const icon = exportMeta ? await loadExportIcon(exportMeta.iconUrl) : null
+  const headerHeight = exportMeta ? 104 : 0
   const legendHeight = props.series.length > 1 ? 28 : 0
+  const footerHeight = exportMeta ? 96 : 0
+  const chartOffset = headerHeight + legendHeight
   const scale = 2
   const canvas = document.createElement('canvas')
   canvas.width = width * scale
-  canvas.height = (height + legendHeight) * scale
+  canvas.height = (chartOffset + height + footerHeight) * scale
   const ctx = canvas.getContext('2d')
   if (!ctx) return
 
   ctx.fillStyle = colors.background
   ctx.fillRect(0, 0, canvas.width, canvas.height)
+  if (exportMeta) {
+    ctx.save()
+    ctx.setTransform(scale, 0, 0, scale, 0, 0)
+    drawExportHeader(ctx, exportMeta, colors, metaFont, icon)
+    ctx.restore()
+  }
   if (legendHeight) {
     ctx.save()
-    ctx.scale(scale, scale)
+    ctx.setTransform(scale, 0, 0, scale, 0, headerHeight * scale)
     drawExportLegend(ctx, geo, colors, metaFont)
     ctx.restore()
   }
   ctx.save()
-  ctx.setTransform(1, 0, 0, 1, 0, legendHeight * scale)
+  ctx.setTransform(1, 0, 0, 1, 0, chartOffset * scale)
   drawDots(ctx, scale, scale, geo, colors.foreground, 0, true)
   ctx.restore()
   ctx.save()
-  ctx.setTransform(scale, 0, 0, scale, 0, legendHeight * scale)
+  ctx.setTransform(scale, 0, 0, scale, 0, chartOffset * scale)
   drawExportOverlay(ctx, geo, colors, metaFont)
   ctx.restore()
+  if (exportMeta) {
+    ctx.save()
+    ctx.setTransform(scale, 0, 0, scale, 0, (chartOffset + height) * scale)
+    drawExportFooter(ctx, exportMeta, colors, metaFont)
+    ctx.restore()
+  }
 
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
   if (!blob) return
