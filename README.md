@@ -1,54 +1,58 @@
+<p align="center">
+  <img src="public/favicon.svg" width="88" height="88" alt="gistats">
+</p>
+
 # gistats
 
-GitHub issue and PR history as daily time series. One data model and API contract, delivered in three forms:
+<p align="center">
+  <a href="README.md">中文</a> · <a href="README.en.md">English</a>
+</p>
 
-- **Core package:** fetch and aggregate any public repo with the caller's own GitHub token.
-- **Public API and site:** a best-effort hosted instance with no API keys and open CORS.
-- **Self-host template:** a Void app and GitHub Actions workflow for teams that want their own instance and quota.
+<p align="center">
+  <a href="https://www.npmjs.com/package/gistats"><img src="https://badgen.net/npm/v/gistats?color=333333&labelColor=cccccc" alt="npm"></a>
+  <a href="https://www.npmjs.com/package/gistats-cli"><img src="https://badgen.net/npm/v/gistats-cli?color=333333&labelColor=cccccc" alt="npm cli"></a>
+  <a href="https://github.com/0froq/gistats/stargazers"><img src="https://badgen.net/github/stars/0froq/gistats?color=333333&labelColor=cccccc&icon=star" alt="Stars"></a>
+</p>
 
-The site is a Vue 3 + Vite SPA built with `@froq/ui` (`vendor/ui`) and deployed with Void. The repo argument is a URL parameter. Any public repository can be queried.
+把公开 GitHub 仓库的 issue 和 PR 历史，画成每日时间序列。
 
-The repository is a pnpm workspace:
+同一套核心库和接口，提供三种用法：
 
-- `packages/gistats`: publishable core package, no UI dependencies.
-- `packages/cli`: publishable `gistats-cli` command.
-- Root: the Vue site, local API middleware and Cloudflare Worker.
+- **npm 包**：`gistats` 和 `gistats-cli`，用调用者自己的 GitHub token 抓取和聚合。
+- **在线站点和 API**：[gistats.froq.me](https://gistats.froq.me)，提供公开 `/v1` API，CORS 为 `*`。
+- **自托管模板**：复制这份 Void 应用和 GitHub Actions workflow，搭自己的实例和配额。
 
-## Local development
+## 预览
 
-```bash
-pnpm install
-pnpm dev
-# http://localhost:5173
+![gistats 预览](public/og.png)
+
+在线站点：[gistats.froq.me](https://gistats.froq.me)
+
+## 站点
+
+- 预设仓库 `vuejs/language-tools`、`vuejs/rfcs`、`0froq/gistats` 直接读 `public/seed`，不登录就能看。
+- 查新仓库用 GitHub OAuth 登录。浏览器拿用户自己的 token 直连 GitHub API，结果缓存进 `localStorage` 24 小时，不占站主配额。OAuth 不申请额外 scope。
+- 顶部有两行仓库选择器：`Prestored` 和 `Your cache`。未登录时输入框位置换成 `Sign in with GitHub`，退出登录后缓存仓库仍可查看。
+- 图表是 canvas 点阵。可切换 issues 和 PRs，支持 open、opened、closed、activity、7d open、7d close 六种指标，Peak 和 Now 标记，拖拽缩放和双击复位，预设、仓库图标取色和自定义颜色，复制图片和导出 PNG。
+- URL 参数记录 `repo`、`mode`、`metric`、`color`、`chart`、`peak`、`end`，可以直接分享当前视图。
+- 站点还有 1200×630 的 `og.png`。背景用站点真实的 `StockChart.vue` 渲染 `devframes/devframe` 的 open issues 曲线。
+
+## 安装
+
+```sh
+npm i gistats
+npx gistats-cli vuejs/language-tools --summary
 ```
 
-`pnpm dev` runs a single Vite dev server on 5173. A dev-only Vite middleware mounts the same local `/v1` handler inside the dev server, so `/v1` requests read `data/v1` and legacy `data/cache` without a second process. Uncached repos are fetched synchronously during local development when `GITHUB_TOKEN` or `GH_TOKEN` is set.
+| 包                                      | 用途                           |
+| --------------------------------------- | ------------------------------ |
+| [`gistats`](packages/gistats/README.md) | 核心库，抓取、聚合、切片和摘要 |
+| [`gistats-cli`](packages/cli/README.md) | 命令行入口                     |
 
-```bash
-pnpm test
-pnpm check
-pnpm build
-```
-
-## Stack
-
-- **Frontend:** Vue 3 SPA, Vite, TypeScript, `@froq/ui` tokens and components, Geist and Instrument Serif fonts.
-- **Server:** Void app route `routes/v1/[...path].ts` on Cloudflare Workers. `env.ts` declares the typed env surface.
-- **Toolchain:** pnpm, vite-plus (`vp lint`, `vp fmt`, `vp build`), oxlint-flat-config, vue-tsc.
-- **Core package:** `packages/gistats` exports `fetchRepoDaily`, `buildDaily`, `sliceTimeline`, `summarizeDaily`, `toIndexEntry` and helpers for GHFS and other local consumers.
-- **CLI:** `packages/cli` exposes the `gistats` command via `gistats-cli`.
-
-## Core package
+核心用法：
 
 ```js
-import {
-  buildDaily,
-  fetchRepoDaily,
-  normalizeRange,
-  sliceTimeline,
-  summarizeDaily,
-  toIndexEntry,
-} from 'gistats'
+import { fetchRepoDaily, sliceTimeline, summarizeDaily } from 'gistats'
 
 const daily = await fetchRepoDaily({
   owner: 'vuejs',
@@ -56,167 +60,128 @@ const daily = await fetchRepoDaily({
   token: process.env.GITHUB_TOKEN,
 })
 
-const timeline = sliceTimeline(daily, {
-  from: '2026-01-01',
-  to: '2026-01-31',
-})
-
+const timeline = sliceTimeline(daily, { from: '2026-01-01', to: '2026-01-31' })
 const summary = summarizeDaily(daily)
-const indexEntry = toIndexEntry(daily)
-const range = normalizeRange('2026-01-01', '2026-01-31')
-const rebuilt = buildDaily([], { repo: 'vuejs/language-tools' })
 ```
 
-`fetchRepoDaily` follows GitHub REST pagination up to 400 pages and maps `403`/`429` to `RATE_LIMIT` and `404` to `NOT_FOUND`. `sliceTimeline` validates and clamps date ranges. See [`packages/gistats/README.md`](packages/gistats/README.md) for the full API.
+完整导出和数据结构见 [`packages/gistats/README.md`](packages/gistats/README.md)。
 
-GHFS is expected to use this package with each user's local GitHub token to compute its own sync cadence from the daily `created` counts.
+CLI：
 
-## CLI
-
-```bash
+```sh
 npx gistats-cli vuejs/language-tools --from 2026-09-01 --to 2026-12-16
 npx gistats-cli vuejs/language-tools --summary
 npx gistats-cli vuejs/language-tools --daily --compact
 ```
 
-Set `GITHUB_TOKEN` or pass `--token` for higher GitHub rate limits. See [`packages/cli/README.md`](packages/cli/README.md).
+不传 token 时走 GitHub 匿名额度。设置 `GITHUB_TOKEN` 或 `--token` 可用更高配额。完整参数见 [`packages/cli/README.md`](packages/cli/README.md)。
+
+## 开发
+
+```sh
+pnpm install
+pnpm dev      # http://localhost:5173
+pnpm test     # node --test
+pnpm run check
+pnpm run build
+```
+
+`pnpm dev` 在 5173 起单个 Vite dev server。开发中间件挂载同一份本地 `/v1` handler，读取 `data/v1` 和旧的 `data/cache`。设置 `GITHUB_TOKEN` 或 `GH_TOKEN` 后，本地会同步抓取未缓存的仓库。
+
+其他命令：
+
+```sh
+pnpm seed:build   # 从 config/seed-repos.json 重建 public/seed
+pnpm og:build     # 用真实 StockChart 和无头 Chromium 重建 public/og.png
+pnpm deploy       # void deploy --platform cloudflare
+```
+
+本地测 OAuth 登录要在 `.env` 配 `GITHUB_OAUTH_CLIENT_ID` 和 `GITHUB_OAUTH_CLIENT_SECRET`。启动 dev server 后，`/__og` 是社交卡片预览，`/__og/render` 是实时卡片，Vue DevTools 的 `OG Image` 标签也能看。
+
+## 配置与部署
+
+`env.ts` 声明服务端变量。生产值通过 `void secret put` 写入 Worker secret，不写进仓库。
+
+站点 OAuth：
+
+- `GITHUB_OAUTH_CLIENT_ID`、`GITHUB_OAUTH_CLIENT_SECRET`
+- GitHub OAuth App 的 callback URL 填 `<origin>/auth/github/callback`。
+- 不要勾选 Expire user access tokens，当前实现只保存 `access_token`，没有做 refresh token。
+
+托管 API（站点本身不用 `/v1/repos`，只用 `/v1/avatar`）：
+
+- `DATA_BASE_URL`、`GITHUB_REPO`、`GITHUB_TOKEN`
+- 可选：`GITHUB_REF`、`FETCH_WORKFLOW`、`CACHE_TTL_HOURS`、`ERROR_RETRY_TTL_HOURS`、`IP_RATE_LIMIT_MAX`、`IP_RATE_LIMIT_WINDOW_MS`、`RETRY_AFTER_SECONDS`、`TRIGGER_THROTTLE_MS`
+
+部署用本地 `void` 登录直接跑 `pnpm deploy`。GitHub Actions 不部署。需要 push 自动部署时，在 Cloudflare Workers Builds 连接仓库：构建命令留空，部署命令 `pnpm exec void deploy --platform cloudflare`，构建环境变量 `NODE_VERSION=24.22.1`。
+
+`pnpm og:build` 用 `playwright-core`。别的机器缺浏览器时运行 `pnpm exec playwright-core install chromium`。
 
 ## API
 
-Base path `/v1`. Responses use JSON and `Access-Control-Allow-Origin: *`.
+Base 路径 `/v1`，响应是 JSON，CORS `Access-Control-Allow-Origin: *`。
 
-| Route                                           | Description                                                 |
-| ----------------------------------------------- | ----------------------------------------------------------- |
-| `GET /v1/health`                                | `{ ok, generatedAt }`                                       |
-| `GET /v1/repos`                                 | Prewarmed or seed repo summaries                            |
-| `GET /v1/repos/:owner/:repo`                    | Repo metadata and counts                                    |
-| `GET /v1/repos/:owner/:repo/timeline?from=&to=` | Daily `open`, `created`, `closed` arrays for issues and PRs |
+| 路由                                            | 说明                                                |
+| ----------------------------------------------- | --------------------------------------------------- |
+| `GET /v1/health`                                | `{ ok, generatedAt }`                               |
+| `GET /v1/repos`                                 | 预热的仓库摘要列表                                  |
+| `GET /v1/repos/:owner/:repo`                    | 仓库计数和元数据                                    |
+| `GET /v1/repos/:owner/:repo/timeline?from=&to=` | issues 和 PRs 的每日 `open`、`created`、`closed` 点 |
+| `GET /v1/avatar/:owner`                         | 代理仓库所有者头像                                  |
 
-Example response:
+`open` 是日终存量，`created` 和 `closed` 是当日事件数。不返回派生指标。未缓存的仓库返回 `202` 和 `retryAfterSeconds`，同时触发 `fetch-repo.yml`。缓存超过 24 小时返回 `200` 和 `"refreshing": true`，并在后台刷新。日期或仓库名非法返回 `400`，抓取失败记成 `404` 或 `422`，限流返回 `429` 并带 `Retry-After`。
 
-```json
-{
-  "repo": "vuejs/language-tools",
-  "generatedAt": "2026-12-17T03:10:00Z",
-  "from": "2026-09-19",
-  "to": "2026-12-17",
-  "issues": {
-    "open": [{ "d": "2026-09-19", "v": 12 }],
-    "created": [{ "d": "2026-09-19", "v": 1 }],
-    "closed": [{ "d": "2026-09-19", "v": 0 }]
-  },
-  "prs": {
-    "open": [{ "d": "2026-09-19", "v": 4 }],
-    "created": [{ "d": "2026-09-19", "v": 0 }],
-    "closed": [{ "d": "2026-09-19", "v": 1 }]
-  }
-}
-```
+## 自托管
 
-- `open` is the end-of-day stock. `created` and `closed` are daily event counts.
-- No derived metrics are returned. Callers compute peaks, endpoints, average gaps, or sync intervals themselves.
-- Uncached repos return `202` with `{ status: "pending", retryAfterSeconds }` while the workflow fetch is queued. The Worker returns `429` or `503` with `Retry-After` if dispatch fails.
-- Cached data older than 24 hours returns `200` with `"refreshing": true` while a refresh is queued.
-- Invalid dates or reversed ranges return `400`. Recorded failures return `404` or `422`. Invalid repo paths return `400`. Rate-limited requests return `429` with `Retry-After`.
+1. 复制 workspace 根配置（`package.json`、`pnpm-workspace.yaml`、`pnpm-lock.yaml`），以及 Void 应用（`src/`、`routes/`、`env.ts`、`void.config.ts`、`vite.config.ts`）、`lib/`、`packages/gistats/`、`scripts/`、`config/seed-repos.json`、`.github/workflows/fetch-repo.yml` 和 `.github/workflows/squash-data.yml`。
+2. 新建 `data` 分支存放缓存 JSON 和种子索引。
+3. 需要读取其他公开仓库时，在 Actions secrets 设 `GISTATS_GITHUB_TOKEN`。
+4. 修改 `config/seed-repos.json` 后跑 `GITHUB_TOKEN=$(gh auth token) pnpm seed:build`，提交 `public/seed`。
+5. 用 `void deploy --platform cloudflare` 部署，再用 `void secret put` 设置 `env.ts` 里的值。
 
-## Deploy
+不使用 Cloudflare D1、KV 或 R2。每个实例用自己的 data 分支、token 和配额。
 
-```bash
-pnpm deploy
-```
+## 发布
 
-This runs `void deploy --platform cloudflare` using `void.config.ts`.
+1. `pnpm release` 通过 `bumpp` 更新所有包版本，提交并推 `v*` tag。
+2. `.github/workflows/release.yml` 在 tag push 时运行。
+3. `notes` job 创建 GitHub Release，优先用 `.github/release-notes/<tag>.md`，否则用 `changelogithub`。
+4. `publish` job 跑 check 和 test，打包两个包，用 npm Trusted Publishing（OIDC）发布。仓库里不放 `NPM_TOKEN`，已存在的版本会跳过。
 
-Deploys run through Cloudflare Workers Builds with the repository's GitHub connection. GitHub Actions does not deploy.
+npm 上两个包的 Trusted Publishing 按以下配置：Publisher 选 `GitHub Actions`，Repository 填 `0froq/gistats`，Workflow filename 填 `release.yml`，Environment name 留空。
 
-- Build command: empty (`void deploy` runs `inference.build` itself).
-- Deploy command: `pnpm exec void deploy --platform cloudflare`.
-- Build environment variable: `NODE_VERSION=24.22.1`. Add `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` as build variables when Cloudflare Access protects the `/__void/ready` probe.
-- Credentials: Workers Builds injects `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` into the build environment. No repository secret is needed.
+首次发布前，Trusted Publishing 还配不了时，可以本地登录 npm 后发布：
 
-Server values declared in `env.ts` are Cloudflare secrets, not plain `vars`:
-
-- `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`, used by the GitHub OAuth sign-in routes. Register a GitHub OAuth App with callback URL `<origin>/auth/github/callback` and set both with `pnpm exec void secret put GITHUB_OAUTH_CLIENT_ID` and `pnpm exec void secret put GITHUB_OAUTH_CLIENT_SECRET` (or add them as Worker secrets in the Cloudflare dashboard). No OAuth scopes are requested; a signed-in user can read public repositories with their own GitHub API quota.
-- `DATA_BASE_URL`, `GITHUB_REPO` and `GITHUB_TOKEN` for the hosted `/v1` API routes (not used by the website).
-- Optional API settings: `GITHUB_REF`, `FETCH_WORKFLOW`, `CACHE_TTL_HOURS`, `ERROR_RETRY_TTL_HOURS`, `IP_RATE_LIMIT_MAX`, `IP_RATE_LIMIT_WINDOW_MS`, `RETRY_AFTER_SECONDS`, `TRIGGER_THROTTLE_MS`.
-
-## Website data
-
-The site reads prefetched repositories from `public/seed` without signing in. To regenerate them after changing `config/seed-repos.json`:
-
-```bash
-GITHUB_TOKEN=$(gh auth token) pnpm seed:build
-```
-
-Repositories already present in `data/cache` are reused. Commit the regenerated `public/seed` files.
-
-New repositories are fetched in the browser directly from the GitHub API with the signed-in user's token and cached in `localStorage` (24 hours). The cached repositories are listed under **Your cache** and remain selectable without signing in.
-
-## OG image
-
-`public/og.png` is a 1200×630 Open Graph image rendered from `src/OgCard.vue`. Its background is the site's real `StockChart.vue` dot chart for `devframes/devframe` open issues at low opacity; foreground copy and brand use the site's tokens and fonts. `scripts/build-og.mjs` starts Vite and screenshots `.og-card` with headless Chromium (Playwright).
-
-To regenerate the PNG after editing the card:
-
-```bash
-pnpm og:build
-```
-
-To refresh the background data from GitHub first (needs a token):
-
-```bash
-GITHUB_TOKEN=$(gh auth token) node scripts/build-og.mjs --fetch
-```
-
-While the dev server is running, open `/__og` (social card preview), `/__og/render` (live card), or use the **OG Image** tab in Vue DevTools.
-
-Local values live in `.env` for development and are not uploaded by deploy. Use `pnpm start` only when you want the standalone Node API server on port 8787.
-
-## Self-host template
-
-The repo itself is the template. To self-host an instance in another repository:
-
-1. Copy the workspace root (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`), the Void app (`src/`, `routes/`, `env.ts`, `void.config.ts`, `vite.config.ts`), `lib/`, `packages/gistats/`, `scripts/fetch-repo.mjs`, `config/seed-repos.json`, and `.github/workflows/fetch-repo.yml` plus `.github/workflows/squash-data.yml`.
-2. Create a `data` branch for cached JSON and seed list entries.
-3. Set `GISTATS_GITHUB_TOKEN` in Actions secrets with read access to public repositories.
-4. Deploy with `void deploy --platform cloudflare` and set the secret values from `env.ts`.
-
-No Cloudflare D1, KV, or R2 storage is used. Each repository owns its own data branch, token, and quota.
-
-## Publishing
-
-Release flow follows the tag-driven pattern:
-
-1. Run `pnpm release` to bump all package versions, commit, and push a `v*` tag through `bumpp`.
-2. `.github/workflows/release.yml` runs on `v*` tag push.
-3. The `notes` job creates the GitHub Release. It uses `.github/release-notes/<tag>.md` when present, otherwise `changelogithub` notes.
-4. The `publish` job runs checks and tests, packs both packages, and publishes them to npm with Trusted Publishing (OIDC). No `NPM_TOKEN` secret is stored. Versions already on npm are skipped.
-
-Configure Trusted Publishing on npm for both packages with these values:
-
-- Publisher: GitHub Actions
-- Repository: `0froq/gistats`
-- Workflow filename: `release.yml`
-- Environment name: leave empty
-
-For the first publish, before Trusted Publishing can be configured on npmjs.com:
-
-```bash
+```sh
 npm login --registry=https://registry.npmjs.org
 pnpm run publish:initial -- --dry-run
 pnpm run publish:initial
 ```
 
-`publish:initial` runs checks and tests, packs both packages, verifies the versions are not already published, then publishes core before CLI using the local npm login. After Trusted Publishing is configured, push the `v0.1.0` tag to create the first GitHub Release; the publish job skips the already published versions. Future releases use `pnpm release`.
+`publish:initial` 会跑 check 和 test，打包，确认版本未发布，然后用本地 npm 登录先发 core 再发 CLI。Trusted Publishing 配好后再推 `v0.1.0` tag 创建首个 GitHub Release，publish job 会跳过已发布版本。之后统一用 `pnpm release`。
 
-## Limits
+## 限制
 
-- Stock is approximated from `created_at` and `closed_at`. Reopen history is not reconstructed.
-- Daily granularity only. Private repos and issue/PR detail lists are not supported.
-- The hosted instance is best-effort. Worker free request quota and GitHub fetch quota can throttle or delay new repos and refreshes. Cached data keeps serving when GitHub quota is exhausted.
-- Large repositories can hit the 400 page fetch cap and are recorded as `REPO_TOO_LARGE`.
-- Only a small prewarmed seed list is indexed in `/v1/repos`. Any other public repo is fetched on demand when requested.
+- 存量只从 `created_at` 和 `closed_at` 推算。reopen 历史没有还原。
+- 只有日粒度。不支持私有仓库和 issue/PR 明细列表。
+- 在线站点和 API 是 best effort。Worker 免费请求配额或 GitHub 抓取配额耗尽时，新仓库和刷新会延迟，已缓存数据继续服务。
+- 单个仓库最多翻 400 页。超出会记成 `REPO_TOO_LARGE`。
+- 站点只预存 `config/seed-repos.json` 里的小列表。其他仓库登录后用你自己的 GitHub 额度抓取并缓存在浏览器。
+- 托管 `/v1` 的 `/v1/repos` 只索引预存种子列表，其他仓库按需触发 workflow 抓取。
 
-## Acknowledgements
+## 参与
 
-- [@thecuvii's post on X](https://x.com/thecuvii/status/2133155669121610057)
+欢迎在 [github.com/0froq/gistats](https://github.com/0froq/gistats) 提 issue 和 pull request。
+
+## 联系
+
+邮箱：[sayhola@froq.me](mailto:sayhola@froq.me)
+GitHub：[@0froq](https://github.com/0froq)
+
+## 致谢
+
+- [@thecuvii 的帖子](https://x.com/thecuvii/status/2133155669121610057)。
+
+## Star 历史
+
+[![Star History Chart](https://api.star-history.com/chart?repos=0froq/gistats&type=date&legend=bottom-right)](https://www.star-history.com/?repos=0froq%2Fgistats&type=date&legend=bottom-right)
