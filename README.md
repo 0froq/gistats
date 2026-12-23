@@ -136,10 +136,21 @@ Deploys run through Cloudflare Workers Builds with the repository's GitHub conne
 
 Server values declared in `env.ts` are Cloudflare secrets, not plain `vars`:
 
-- `DATA_BASE_URL`, base URL of the data branch `v1` directory.
-- `GITHUB_REPO`, host repository in `owner/repo` form.
-- `GITHUB_TOKEN`, fine-grained token with `actions:write` on the host repository only.
-- Optional: `GITHUB_REF`, `FETCH_WORKFLOW`, `CACHE_TTL_HOURS`, `ERROR_RETRY_TTL_HOURS`, `IP_RATE_LIMIT_MAX`, `IP_RATE_LIMIT_WINDOW_MS`, `RETRY_AFTER_SECONDS`, `TRIGGER_THROTTLE_MS`.
+- `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`, used by the GitHub OAuth sign-in routes. Register a GitHub OAuth App with callback URL `<origin>/auth/github/callback`, expose `GITHUB_OAUTH_CLIENT_ID` as a build variable, and set `GITHUB_OAUTH_CLIENT_SECRET` with `pnpm exec void secret put GITHUB_OAUTH_CLIENT_SECRET`. No OAuth scopes are requested; a signed-in user can read public repositories with their own GitHub API quota.
+- `DATA_BASE_URL`, `GITHUB_REPO` and `GITHUB_TOKEN` for the hosted `/v1` API routes (not used by the website).
+- Optional API settings: `GITHUB_REF`, `FETCH_WORKFLOW`, `CACHE_TTL_HOURS`, `ERROR_RETRY_TTL_HOURS`, `IP_RATE_LIMIT_MAX`, `IP_RATE_LIMIT_WINDOW_MS`, `RETRY_AFTER_SECONDS`, `TRIGGER_THROTTLE_MS`.
+
+## Website data
+
+The site reads prefetched repositories from `public/seed` without signing in. To regenerate them after changing `config/seed-repos.json`:
+
+```bash
+GITHUB_TOKEN=$(gh auth token) pnpm seed:build
+```
+
+Repositories already present in `data/cache` are reused. Commit the regenerated `public/seed` files.
+
+New repositories are fetched in the browser directly from the GitHub API with the signed-in user's token and cached in `localStorage` (24 hours). The cached repositories are listed under **Your cache** and remain selectable without signing in.
 
 Local values live in `.env` for development and are not uploaded by deploy. Use `pnpm start` only when you want the standalone Node API server on port 8787.
 

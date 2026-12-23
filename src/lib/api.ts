@@ -1,3 +1,4 @@
+import { repoCacheKey } from 'gistats'
 import { computeMetricSeries } from '../../lib/metrics.mjs'
 import type {
   DailyPoint,
@@ -17,37 +18,6 @@ export class ApiError extends Error {
     this.name = 'ApiError'
     this.status = status
   }
-}
-
-export interface FetchTimelineOptions {
-  signal?: AbortSignal
-  onPending?: (seconds: number) => void
-  maxAttempts?: number
-}
-
-function abortError(signal?: AbortSignal): Error {
-  if (signal?.reason instanceof Error) return signal.reason
-  return new DOMException('Aborted', 'AbortError')
-}
-
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(abortError(signal))
-      return
-    }
-    const timer = setTimeout(() => {
-      cleanup()
-      resolve()
-    }, ms)
-    const onAbort = () => {
-      clearTimeout(timer)
-      cleanup()
-      reject(abortError(signal))
-    }
-    const cleanup = () => signal?.removeEventListener('abort', onAbort)
-    signal?.addEventListener('abort', onAbort, { once: true })
-  })
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -78,7 +48,7 @@ function errorMessage(data: unknown, fallback: string): string {
 }
 
 export async function fetchRepos(signal?: AbortSignal): Promise<RepoListResponse> {
-  const response = await fetch('/v1/repos', { signal })
+  const response = await fetch('/seed/index.json', { signal })
   const data = await readJson(response)
   if (!response.ok) {
     throw new ApiError(errorMessage(data, `Request failed (${response.status})`), response.status)
@@ -90,32 +60,18 @@ export async function fetchRepos(signal?: AbortSignal): Promise<RepoListResponse
   }
 }
 
-export async function fetchTimeline(
+export async function fetchPrestoredTimeline(
   repo: string,
-  options: FetchTimelineOptions = {},
+  signal?: AbortSignal,
 ): Promise<TimelineResponse> {
   const [owner, name] = repo.split('/')
   if (!owner || !name) throw new ApiError('Use owner/repo')
-  const url = `/v1/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/timeline`
-  const attempts = options.maxAttempts ?? 30
-
-  for (let attempt = 0; attempt < attempts; attempt++) {
-    const response = await fetch(url, { signal: options.signal })
-    const data = await readJson(response)
-    if (response.status === 202) {
-      const record = data as { retryAfterSeconds?: unknown } | null
-      const seconds = Math.max(1, Number(record?.retryAfterSeconds) || 10)
-      options.onPending?.(seconds)
-      await sleep(seconds * 1000, options.signal)
-      continue
-    }
-    if (!response.ok) {
-      throw new ApiError(errorMessage(data, `Request failed (${response.status})`), response.status)
-    }
-    return data as TimelineResponse
+  const response = await fetch(`/seed/repos/${repoCacheKey(owner, name)}.json`, { signal })
+  const data = await readJson(response)
+  if (!response.ok) {
+    throw new ApiError(errorMessage(data, `Request failed (${response.status})`), response.status)
   }
-
-  throw new ApiError('Still fetching from GitHub. Try again in a moment.')
+  return data as TimelineResponse
 }
 
 function toSeries(points: DailyPoint[] | undefined): Series {

@@ -19,6 +19,7 @@
     "start": "node server.mjs",
     "start:fixed": "END_DATE=2026-12-16 node server.mjs",
     "fetch:repo": "node scripts/fetch-repo.mjs",
+    "seed:build": "node scripts/build-seed.mjs",
     "publish:initial": "node scripts/publish-initial.mjs",
     "release": "bumpp",
     "prepare": "void prepare"

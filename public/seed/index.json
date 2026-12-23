@@ -1,0 +1,26 @@
+{
+  "generatedAt": "2026-12-23T13:48:44.681Z",
+  "repos": [
+    {
+      "repo": "vuejs/language-tools",
+      "generatedAt": "2026-12-23T13:48:44.681Z",
+      "openIssues": 0,
+      "openPrs": 5,
+      "lastDay": "2026-12-23"
+    },
+    {
+      "repo": "vuejs/rfcs",
+      "generatedAt": "2026-12-23T13:48:44.681Z",
+      "openIssues": 30,
+      "openPrs": 33,
+      "lastDay": "2026-12-23"
+    },
+    {
+      "repo": "0froq/gistats",
+      "generatedAt": "2026-12-23T13:48:44.681Z",
+      "openIssues": 0,
+      "openPrs": 0,
+      "lastDay": "2026-12-23"
+    }
+  ]
+}

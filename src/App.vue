@@ -3,9 +3,11 @@ import { Alert, Badge, Button, Card, EmptyState, Spinner, TextInput, ToggleButto
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { paletteFromBase } from '../lib/color.mjs'
 import StockChart from './components/StockChart.vue'
-import { ApiError, buildPayload, fetchRepos, fetchTimeline } from './lib/api'
+import { ApiError, buildPayload, fetchPrestoredTimeline, fetchRepos } from './lib/api'
 import { fetchAvatarPalette } from './lib/avatar-color'
 import type { ThemePalette } from './lib/avatar-color'
+import { createRepoCache, loadRepoData, parseRepo } from './lib/client-data.mjs'
+import type { RepoCacheEntry } from './lib/client-data.mjs'
 import { formatDay } from './lib/format'
 import type {
   MetricId,
@@ -133,7 +135,69 @@ const repos = shallowRef<RepoSummary[]>([])
 const loading = ref(false)
 const status = shallowRef<StatusMessage | null>(null)
 
-let controller: AbortController | null = null
+const GITHUB_TOKEN_KEY = 'gistats-github-token'
+const repoCache = createRepoCache(window.localStorage)
+const authToken = ref(storageGet(GITHUB_TOKEN_KEY) ?? '')
+const authed = computed(() => Boolean(authToken.value))
+const cachedRepos = shallowRef<RepoCacheEntry[]>([])
+
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  oauth_not_configured: 'GitHub sign-in is not configured on this site yet.',
+  oauth_state_mismatch: 'The sign-in request expired. Try again.',
+  oauth_missing_code: 'GitHub did not return a sign-in code. Try again.',
+  oauth_invalid_request: 'The sign-in request was invalid. Try again.',
+  token_exchange_failed: 'GitHub did not accept the sign-in. Try again.',
+}
+
+function refreshCachedRepos(): void {
+  cachedRepos.value = repoCache.list()
+}
+
+function startLogin(): void {
+  const next = window.location.pathname + window.location.search
+  window.location.href = `/auth/github/login?return=${encodeURIComponent(next)}`
+}
+
+function signOut(): void {
+  authToken.value = ''
+  try {
+    localStorage.removeItem(GITHUB_TOKEN_KEY)
+  } catch {
+    // Storage may be unavailable in private browsing contexts.
+  }
+}
+
+function consumeAuthResult(): void {
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+  const token = hash.get('github_token')
+  let changed = false
+  if (token) {
+    authToken.value = token
+    storageSet(GITHUB_TOKEN_KEY, token)
+    hash.delete('github_token')
+    changed = true
+  }
+  const errorCode = query.get('auth_error')
+  if (errorCode) {
+    status.value = {
+      kind: 'error',
+      title: 'GitHub sign-in failed',
+      message: AUTH_ERROR_MESSAGES[errorCode] ?? 'GitHub sign-in failed. Try again.',
+    }
+    query.delete('auth_error')
+    changed = true
+  }
+  if (changed) {
+    const search = query.toString()
+    const restHash = hash.toString()
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${search ? `?${search}` : ''}${restHash ? `#${restHash}` : ''}`,
+    )
+  }
+}
+
 let activeRequest = 0
 
 const currentSeries = computed<Series | null>(() => {
@@ -403,8 +467,8 @@ async function loadPicks(): Promise<void> {
 }
 
 async function loadRepo(value: string): Promise<void> {
-  const repo = value.trim()
-  if (!/^[^/\s]+\/[^/\s]+$/.test(repo)) {
+  const parsed = parseRepo(value)
+  if (!parsed) {
     status.value = {
       kind: 'error',
       title: 'Invalid repository',
@@ -412,14 +476,11 @@ async function loadRepo(value: string): Promise<void> {
     }
     return
   }
-
-  controller?.abort()
-  const requestController = new AbortController()
-  controller = requestController
+  const repo = parsed.full
   const requestId = ++activeRequest
   currentRepo.value = repo
   repoInput.value = repo
-  const owner = repo.split('/')[0] ?? ''
+  const owner = parsed.owner
   clearAvatarPalette(owner)
   if (colorSource.value === 'repo' && owner) loadAvatarPalette(owner)
   loading.value = true
@@ -428,20 +489,26 @@ async function loadRepo(value: string): Promise<void> {
   syncUrl()
 
   try {
-    const data = await fetchTimeline(repo, {
-      signal: requestController.signal,
-      onPending: seconds => {
-        if (requestId !== activeRequest) return
-        status.value = {
-          kind: 'pending',
-          title: 'Fetching repository',
-          message: `${repo} is being indexed from GitHub. Retrying in ${seconds}s.`,
-        }
-      },
+    const result = await loadRepoData(repo, {
+      seeds: repos.value,
+      cache: repoCache,
+      token: authToken.value,
+      loadSeed: fetchPrestoredTimeline,
+      fetchImpl: fetch,
+      now: () => Date.now(),
     })
     if (requestId !== activeRequest) return
-    payload.value = buildPayload(data)
-    status.value = null
+    payload.value = buildPayload(result.data)
+    refreshCachedRepos()
+    if (result.refreshError) {
+      status.value = {
+        kind: 'error',
+        title: 'Showing cached data',
+        message: `Could not refresh from GitHub: ${result.refreshError instanceof Error ? result.refreshError.message : String(result.refreshError)}`,
+      }
+    } else {
+      status.value = null
+    }
   } catch (error) {
     if (requestId !== activeRequest || isAbortError(error)) return
     status.value = {
@@ -459,8 +526,12 @@ function handleSubmit(): void {
 }
 
 onMounted(() => {
-  void loadPicks()
-  void loadRepo(currentRepo.value)
+  consumeAuthResult()
+  refreshCachedRepos()
+  void (async () => {
+    await loadPicks()
+    void loadRepo(currentRepo.value)
+  })()
 })
 
 onBeforeUnmount(() => {
@@ -494,6 +565,7 @@ onBeforeUnmount(() => {
 
       <div class="top-actions">
         <form
+          v-if="authed"
           class="repo-form"
           @submit.prevent="handleSubmit"
         >
@@ -515,6 +587,22 @@ onBeforeUnmount(() => {
             {{ loading ? 'Loading…' : 'Load' }}
           </Button>
         </form>
+        <Button
+          v-else
+          type="button"
+          style="font-size: 0.875rem"
+          @click="startLogin"
+        >
+          Sign in with GitHub
+        </Button>
+        <Button
+          v-if="authed"
+          type="button"
+          style="font-size: 0.8rem"
+          @click="signOut"
+        >
+          Sign out
+        </Button>
         <ToggleButton
           :model-value="theme === 'dark'"
           tone="neutral"
@@ -528,22 +616,46 @@ onBeforeUnmount(() => {
     </header>
 
     <section
-      v-if="repos.length"
-      class="picks"
-      aria-label="Cached repositories"
+      v-if="repos.length || cachedRepos.length"
+      class="picks picks-group"
     >
-      <span class="eyebrow">Cached</span>
-      <div class="pick-list">
-        <ToggleButton
-          v-for="item in repos"
-          :key="item.repo"
-          :model-value="currentRepo === item.repo"
-          tone="accent"
-          style="font-size: 0.78rem"
-          @update:modelValue="active => handlePick(item.repo, active)"
-        >
-          {{ item.repo }}
-        </ToggleButton>
+      <div
+        v-if="repos.length"
+        class="picks"
+        aria-label="Prestored repositories"
+      >
+        <span class="eyebrow">Prestored</span>
+        <div class="pick-list">
+          <ToggleButton
+            v-for="item in repos"
+            :key="item.repo"
+            :model-value="currentRepo === item.repo"
+            tone="accent"
+            style="font-size: 0.78rem"
+            @update:modelValue="active => handlePick(item.repo, active)"
+          >
+            {{ item.repo }}
+          </ToggleButton>
+        </div>
+      </div>
+      <div
+        v-if="cachedRepos.length"
+        class="picks"
+        aria-label="Your cached repositories"
+      >
+        <span class="eyebrow">Your cache</span>
+        <div class="pick-list">
+          <ToggleButton
+            v-for="item in cachedRepos"
+            :key="item.repo"
+            :model-value="currentRepo === item.repo"
+            tone="accent"
+            style="font-size: 0.78rem"
+            @update:modelValue="active => handlePick(item.repo, active)"
+          >
+            {{ item.repo }}
+          </ToggleButton>
+        </div>
       </div>
     </section>
 

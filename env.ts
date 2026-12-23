@@ -12,4 +12,6 @@ export default defineEnv({
   IP_RATE_LIMIT_WINDOW_MS: number().optional(),
   RETRY_AFTER_SECONDS: number().optional(),
   TRIGGER_THROTTLE_MS: number().optional(),
+  GITHUB_OAUTH_CLIENT_ID: string().optional(),
+  GITHUB_OAUTH_CLIENT_SECRET: string().optional(),
 })

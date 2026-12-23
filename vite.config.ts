@@ -46,13 +46,22 @@ export default defineConfig({
       'vendor/ui/**',
       'data/**',
       'dist/**',
+      'public/seed/**',
       'coverage/**',
       '.artideck/**',
       'AGENTS.md',
     ],
   },
   lint: [
-    globalIgnores(['dist', 'coverage', 'vendor/ui', 'data', 'node_modules', '.artideck']),
+    globalIgnores([
+      'dist',
+      'coverage',
+      'vendor/ui',
+      'data',
+      'public/seed',
+      'node_modules',
+      '.artideck',
+    ]),
     recommended,
     {
       name: 'base',
