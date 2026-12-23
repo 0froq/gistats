@@ -27,6 +27,7 @@ catalogs:
   dev:
     '@types/node': 26.6.2
     '@vitejs/plugin-vue': ^6.1.1
+    bumpp: ^12.3.0
     oxlint-flat-config: ^0.4.0
     typescript: ~5.9.3
     vite-plugin-vue-devtools: ^8.2.1

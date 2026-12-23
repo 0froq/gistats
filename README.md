@@ -147,16 +147,29 @@ No Cloudflare D1, KV, or R2 storage is used. Each repository owns its own data b
 
 ## Publishing
 
-`.github/workflows/publish.yml` publishes `gistats` and `gistats-cli` to npm on a published GitHub Release or manual workflow dispatch. It uses npm Trusted Publishing with OIDC, so no `NPM_TOKEN` secret is stored.
+Release flow follows the tag-driven pattern:
+
+1. Run `pnpm release` to bump all package versions, commit, and push a `v*` tag through `bumpp`.
+2. `.github/workflows/release.yml` runs on `v*` tag push.
+3. The `notes` job creates the GitHub Release. It uses `.github/release-notes/<tag>.md` when present, otherwise `changelogithub` notes.
+4. The `publish` job runs checks and tests, packs both packages, and publishes them to npm with Trusted Publishing (OIDC). No `NPM_TOKEN` secret is stored. Versions already on npm are skipped.
 
 Configure Trusted Publishing on npm for both packages with these values:
 
 - Publisher: GitHub Actions
 - Repository: `0froq/gistats`
-- Workflow filename: `publish.yml`
+- Workflow filename: `release.yml`
 - Environment name: leave empty
 
-Each package is skipped when that exact version already exists on npm.
+For the first publish, before Trusted Publishing can be configured on npmjs.com:
+
+```bash
+npm login --registry=https://registry.npmjs.org
+pnpm run publish:initial -- --dry-run
+pnpm run publish:initial
+```
+
+`publish:initial` runs checks and tests, packs both packages, verifies the versions are not already published, then publishes core before CLI using the local npm login. After Trusted Publishing is configured, push the `v0.1.0` tag to create the first GitHub Release; the publish job skips the already published versions. Future releases use `pnpm release`.
 
 ## Limits
 

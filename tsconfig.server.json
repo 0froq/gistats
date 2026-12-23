@@ -15,6 +15,7 @@
   "include": [
     "routes/**/*.ts",
     "env.ts",
+    "bump.config.ts",
     "void.config.ts",
     "worker/handler.d.mts",
     ".void/env.d.ts"

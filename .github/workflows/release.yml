@@ -1,17 +1,61 @@
-name: Publish packages
+name: Release
 
 on:
-  release:
-    types: [published]
-  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  publish:
+  notes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Create GitHub release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release ${GITHUB_REF_NAME} already exists"
+            exit 0
+          fi
+          prev=$(
+            git describe --tags --abbrev=0 \
+              "$GITHUB_REF_NAME^" 2>/dev/null || true
+          )
+          custom=".github/release-notes/${GITHUB_REF_NAME}.md"
+          if [ -f "$custom" ]; then
+            cp "$custom" notes.md
+          elif [ -n "$prev" ]; then
+            pnpm dlx changelogithub \
+              --from "$prev" --to "$GITHUB_REF_NAME" --output notes.md
+          else
+            pnpm dlx changelogithub --to "$GITHUB_REF_NAME" --output notes.md
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file notes.md
+
+  publish:
+    needs: notes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
