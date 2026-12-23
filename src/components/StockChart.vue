@@ -971,7 +971,7 @@ async function exportPng(): Promise<void> {
   const exportMeta = props.exportMeta ?? null
   const icon = exportMeta ? await loadExportIcon(exportMeta.iconUrl) : null
   const headerHeight = exportMeta ? 104 : 0
-  const legendHeight = props.series.length > 1 ? 28 : 0
+  const legendHeight = props.series.length ? 28 : 0
   const footerHeight = exportMeta ? 96 : 0
   const chartOffset = headerHeight + legendHeight
   const scale = 2
@@ -1206,10 +1206,7 @@ function handleDoubleClick(event: MouseEvent): void {
     :class="`chart--${tone}`"
     :style="chartStyle"
   >
-    <div
-      v-if="series.length > 1"
-      class="chart-legend"
-    >
+    <div class="chart-legend">
       <span
         v-for="(item, index) in series"
         :key="item.key"
