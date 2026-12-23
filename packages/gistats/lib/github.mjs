@@ -1,4 +1,4 @@
-import { buildRepoDaily } from './core.mjs'
+import { buildDaily } from './core.mjs'
 
 const MAX_PAGES = 400
 
@@ -20,7 +20,7 @@ function nextLink(header) {
   return ''
 }
 
-export async function fetchIssues({
+export async function fetchRepoEvents({
   owner,
   repo,
   token,
@@ -86,8 +86,8 @@ export async function fetchRepoDaily({
   generatedAt = new Date().toISOString(),
   endDate,
 } = {}) {
-  const items = await fetchIssues({ owner, repo, token, fetch: fetchImpl })
-  return buildRepoDaily(items, {
+  const items = await fetchRepoEvents({ owner, repo, token, fetch: fetchImpl })
+  return buildDaily(items, {
     repo: `${owner}/${repo}`,
     generatedAt,
     endDate,

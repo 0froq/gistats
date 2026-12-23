@@ -3,7 +3,7 @@ export function dayKey(iso) {
   return iso.slice(0, 10)
 }
 
-export function buildSeries(items, endDate) {
+export function buildStockSeries(items, endDate) {
   const events = new Map()
   const add = (d, v) => events.set(d, (events.get(d) || 0) + v)
   for (const it of items) {
@@ -34,7 +34,7 @@ export function buildSeries(items, endDate) {
   }
 }
 
-export function summarize(all, endDate) {
+export function summarizeEvents(all, endDate) {
   const issues = all.filter(x => !x.p)
   const prs = all.filter(x => x.p)
   return {
@@ -45,13 +45,13 @@ export function summarize(all, endDate) {
       openIssues: issues.filter(x => x.s === 'open').length,
       openPrs: prs.filter(x => x.s === 'open').length,
     },
-    issues: buildSeries(issues, endDate),
-    prs: buildSeries(prs, endDate),
+    issues: buildStockSeries(issues, endDate),
+    prs: buildStockSeries(prs, endDate),
     limitation:
       'Stock is approximated from created_at and closed_at only. Reopen history is not reconstructed.',
   }
 }
 
-export function cacheKey(owner, repo) {
+export function repoCacheKey(owner, repo) {
   return `${owner}__${repo}`.toLowerCase()
 }

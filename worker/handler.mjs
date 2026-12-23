@@ -1,4 +1,4 @@
-import { cacheKey, repoMetadata, sliceTimeline, validateRangeInput } from 'gistats'
+import { repoCacheKey, summarizeDaily, sliceTimeline, normalizeRange } from 'gistats'
 
 const SEGMENT_RE = /^[A-Za-z0-9_.-]+$/
 
@@ -232,7 +232,7 @@ export function createWorkerHandler(options = {}) {
   }
 
   async function serveRepo(env, owner, repo, fullRepo, mode, range) {
-    const entry = await readRaw(env, `repos/${cacheKey(owner, repo)}.json`)
+    const entry = await readRaw(env, `repos/${repoCacheKey(owner, repo)}.json`)
     if (entry == null) {
       const failure = await dispatchOrFail(env, fullRepo)
       if (failure) return failure
@@ -267,7 +267,7 @@ export function createWorkerHandler(options = {}) {
         throw error
       }
     } else {
-      body = repoMetadata(entry)
+      body = summarizeDaily(entry)
     }
 
     if (!isFresh(entry, now().getTime(), env)) {
@@ -354,7 +354,7 @@ export function createWorkerHandler(options = {}) {
         const from = url.searchParams.get('from') ?? undefined
         const to = url.searchParams.get('to') ?? undefined
         try {
-          validateRangeInput(from, to)
+          normalizeRange(from, to)
         } catch (error) {
           return errorResponse(400, 'INVALID_RANGE', error.message)
         }

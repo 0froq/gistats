@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { buildRepoDaily } from 'gistats'
+import { buildDaily } from 'gistats'
 import { createLocalServer } from '../lib/local-app.mjs'
 import { readRepoEntry, writeRepoData } from '../lib/store.mjs'
 
-const data = buildRepoDaily(
+const data = buildDaily(
   [
     { c: '2026-01-01T00:00:00Z', x: '2026-01-02T00:00:00Z', p: false },
     { c: '2026-01-02T00:00:00Z', x: null, p: true },
@@ -113,7 +113,7 @@ test('falls back to legacy raw item cache', async t => {
 test('fetches an uncached repo with local token and persists it', async t => {
   const dirs = setup(t)
   const calls = []
-  const fetched = buildRepoDaily([{ c: '2026-01-02T00:00:00Z', x: null, p: false }], {
+  const fetched = buildDaily([{ c: '2026-01-02T00:00:00Z', x: null, p: false }], {
     repo: 'new/repo',
     generatedAt: '2026-01-03T12:00:00Z',
     endDate: '2026-01-03',

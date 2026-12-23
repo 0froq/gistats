@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildRepoDaily, repoMetadata, sliceTimeline } from 'gistats'
+import { buildDaily, summarizeDaily, sliceTimeline } from 'gistats'
 import { createWorkerHandler } from '../worker/handler.mjs'
 
-const data = buildRepoDaily(
+const data = buildDaily(
   [
     { c: '2026-01-01T00:00:00Z', x: '2026-01-02T00:00:00Z', p: false },
     { c: '2026-01-02T00:00:00Z', x: null, p: true },
@@ -80,7 +80,7 @@ test('serves fresh cached timeline and metadata with CORS', async () => {
 
   const metaRes = await handle(request('/v1/repos/acme/app'), env)
   assert.equal(metaRes.status, 200)
-  assert.deepEqual(await metaRes.json(), repoMetadata(data))
+  assert.deepEqual(await metaRes.json(), summarizeDaily(data))
 
   assert.equal(calls.length, 2)
   assert.equal(calls[0].url, 'https://raw.example/data/repos/acme__app.json')

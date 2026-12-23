@@ -25,7 +25,7 @@ export function isValidDay(day) {
   return !Number.isNaN(ms) && dayFromMs(ms) === day
 }
 
-export function validateRangeInput(from, to) {
+export function normalizeRange(from, to) {
   if (from != null) {
     if (!isValidDay(from)) throw new RangeError(`Invalid from date: ${from}`)
   }
@@ -79,7 +79,7 @@ function buildFlow(items, startDay, endDay) {
   return flow
 }
 
-export function buildRepoDaily(items, options = {}) {
+export function buildDaily(items, options = {}) {
   const { repo = null, generatedAt = new Date().toISOString(), endDate } = options
   const list = Array.isArray(items) ? items : []
   const requestedEnd = endDate ? dayKey(endDate) : dayKey(generatedAt)
@@ -117,7 +117,7 @@ function toPoints(days, values) {
 }
 
 export function sliceTimeline(data, options = {}) {
-  const { from, to } = validateRangeInput(options.from, options.to)
+  const { from, to } = normalizeRange(options.from, options.to)
   const startDay = data.startDay
   const endDay = data.endDay
   const clamp = day => (day < startDay ? startDay : day > endDay ? endDay : day)
@@ -150,7 +150,7 @@ function sum(values) {
   return total
 }
 
-export function repoMetadata(data) {
+export function summarizeDaily(data) {
   return {
     repo: data.repo,
     generatedAt: data.generatedAt,
@@ -165,8 +165,8 @@ export function repoMetadata(data) {
   }
 }
 
-export function buildIndexEntry(data) {
-  const meta = repoMetadata(data)
+export function toIndexEntry(data) {
+  const meta = summarizeDaily(data)
   return {
     repo: meta.repo,
     generatedAt: meta.generatedAt,
