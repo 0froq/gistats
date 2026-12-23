@@ -44,6 +44,18 @@ interface RenderSeries {
   lineGroups: number[][]
 }
 
+interface Geometry {
+  ticks: { value: number; y: number }[]
+  rightTicks: { value: number; y: number }[]
+  axes: AxisInfo[]
+  dualAxis: boolean
+  years: { year: number; x: number }[]
+  gridCoords: number[]
+  renders: RenderSeries[]
+  markers: Marker[]
+  zeroY: number | null
+}
+
 interface AxisInfo {
   axis: 'left' | 'right'
   minValue: number
@@ -97,6 +109,7 @@ const viewEnd = ref<number | null>(null)
 const hoveredColumn = ref<number | null>(null)
 const drag = ref<DragState | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
+const chartRef = ref<HTMLDivElement | null>(null)
 const phaseCount = 36
 const shimmerDurations = Array.from(
   { length: phaseCount },
@@ -249,7 +262,7 @@ function columnForPointer(event: PointerEvent, allowOutside = false): number | n
   return Math.min(activeColumns.value - 1, Math.max(0, Math.floor(ratio * activeColumns.value)))
 }
 
-const geometry = computed(() => {
+const geometry = computed<Geometry | null>(() => {
   const seriesList = visibleSeries.value
   const points = visiblePoints.value
   const columnCount = activeColumns.value
@@ -617,17 +630,16 @@ function readGridColor(): void {
   gridColor = getComputedStyle(canvas).color || '#f2f0ea'
 }
 
-function paintDots(now: number): void {
-  const canvas = canvasRef.value
-  const geo = geometry.value
-  const ctx = canvas?.getContext('2d')
-  if (!canvas || !ctx || !geo || !canvas.width || !canvas.height) return
-  const scaleX = canvas.width / width
-  const scaleY = canvas.height / height
-  const seconds = now / 1000
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.clearRect(0, 0, canvas.width, canvas.height)
-  ctx.fillStyle = gridColor
+function drawDots(
+  ctx: CanvasRenderingContext2D,
+  scaleX: number,
+  scaleY: number,
+  geo: Geometry,
+  dotColor: string,
+  seconds: number,
+  staticFrame: boolean,
+): void {
+  ctx.fillStyle = dotColor
 
   const gridWidth = Math.max(1, Math.round(gridDotSize * scaleX))
   const gridHeight = Math.max(1, Math.round(gridDotSize * scaleY))
@@ -650,7 +662,7 @@ function paintDots(now: number): void {
     for (let phase = 0; phase < render.fillGroups.length; phase++) {
       const layers = render.fillGroups[phase]
       if (!layers?.length) continue
-      const pulse = reduceMotion ? 1 : shimmerValue(phase, seconds)
+      const pulse = staticFrame ? 1 : shimmerValue(phase, seconds)
       const shimmer = 0.04 + 0.96 * pulse
       for (const layer of layers) {
         ctx.globalAlpha = shimmer * layer.opacity
@@ -669,7 +681,7 @@ function paintDots(now: number): void {
     for (let phase = 0; phase < render.lineGroups.length; phase++) {
       const coords = render.lineGroups[phase]
       if (!coords?.length) continue
-      const pulse = reduceMotion ? 1 : shimmerValue(phase, seconds)
+      const pulse = staticFrame ? 1 : shimmerValue(phase, seconds)
       ctx.globalAlpha = (0.08 + 0.92 * pulse) * lineDotOpacity
       for (let index = 0; index < coords.length; index += 2) {
         ctx.fillRect(
@@ -682,6 +694,222 @@ function paintDots(now: number): void {
     }
   }
   ctx.globalAlpha = 1
+}
+
+function paintDots(now: number): void {
+  const canvas = canvasRef.value
+  const geo = geometry.value
+  const ctx = canvas?.getContext('2d')
+  if (!canvas || !ctx || !geo || !canvas.width || !canvas.height) return
+  const scaleX = canvas.width / width
+  const scaleY = canvas.height / height
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  drawDots(ctx, scaleX, scaleY, geo, gridColor, now / 1000, reduceMotion)
+}
+
+interface ExportColors {
+  background: string
+  foreground: string
+  muted: string
+  lineStrong: string
+}
+
+function readCssColor(scope: HTMLElement, variable: string, fallback: string): string {
+  const probe = document.createElement('span')
+  probe.style.position = 'absolute'
+  probe.style.visibility = 'hidden'
+  probe.style.pointerEvents = 'none'
+  probe.style.color = `var(${variable})`
+  scope.appendChild(probe)
+  const color = getComputedStyle(probe).color || fallback
+  probe.remove()
+  return color
+}
+
+function readMetaFont(scope: HTMLElement): string {
+  const sample = scope.querySelector('.axis-text')
+  return getComputedStyle(sample ?? scope).fontFamily || 'ui-monospace, monospace'
+}
+
+function roundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
+  ctx.beginPath()
+  ctx.moveTo(x + radius, y)
+  ctx.arcTo(x + width, y, x + width, y + height, radius)
+  ctx.arcTo(x + width, y + height, x, y + height, radius)
+  ctx.arcTo(x, y + height, x, y, radius)
+  ctx.arcTo(x, y, x + width, y, radius)
+  ctx.closePath()
+}
+
+function drawExportLegend(
+  ctx: CanvasRenderingContext2D,
+  geo: Geometry,
+  colors: ExportColors,
+  metaFont: string,
+): void {
+  let x = pad.left
+  const centerY = 14
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  for (let index = 0; index < props.series.length; index++) {
+    const item = props.series[index]
+    if (!item) continue
+    ctx.fillStyle = item.color
+    ctx.fillRect(x, centerY - 3.5, 7, 7)
+    ctx.font = `11px ${metaFont}`
+    ctx.fillStyle = colors.muted
+    ctx.fillText(item.label, x + 11, centerY)
+    let width = 11 + ctx.measureText(item.label).width
+    if (geo.dualAxis) {
+      const side = geo.axes[index]?.axis === 'right' ? 'R' : 'L'
+      ctx.font = `10px ${metaFont}`
+      ctx.globalAlpha = 0.7
+      ctx.fillText(side, x + width + 3, centerY)
+      width += 3 + ctx.measureText(side).width
+      ctx.globalAlpha = 1
+    }
+    x += width + 18
+  }
+}
+
+function drawExportOverlay(
+  ctx: CanvasRenderingContext2D,
+  geo: Geometry,
+  colors: ExportColors,
+  metaFont: string,
+): void {
+  const left = plotLeft.value
+  const right = left + plotWidth.value
+  if (geo.zeroY != null) {
+    ctx.save()
+    ctx.strokeStyle = colors.lineStrong
+    ctx.lineWidth = 1
+    ctx.setLineDash([2, 3])
+    ctx.beginPath()
+    ctx.moveTo(left, geo.zeroY)
+    ctx.lineTo(right, geo.zeroY)
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  ctx.font = `12px ${metaFont}`
+  ctx.fillStyle = colors.muted
+  ctx.textBaseline = 'alphabetic'
+  ctx.textAlign = 'right'
+  for (const tick of geo.ticks) {
+    ctx.fillText(String(tick.value), left - 12, tick.y + 4)
+  }
+  ctx.textAlign = 'left'
+  for (const tick of geo.rightTicks) {
+    ctx.fillText(String(tick.value), right + 8, tick.y + 4)
+  }
+  ctx.textAlign = 'center'
+  for (const year of geo.years) {
+    ctx.fillText(String(year.year), year.x, height - 14)
+  }
+
+  if (geo.markers.length) {
+    ctx.save()
+    ctx.strokeStyle = colors.muted
+    ctx.lineWidth = 1.8
+    ctx.setLineDash([1.8, 3.2])
+    ctx.beginPath()
+    for (const marker of geo.markers) {
+      ctx.moveTo(marker.x, yOfRow(rows - 1) - guideDotSize / 2)
+      ctx.lineTo(marker.x, yOfRow(0) + guideDotSize / 2)
+    }
+    ctx.stroke()
+    ctx.restore()
+
+    for (const marker of geo.markers) {
+      ctx.beginPath()
+      ctx.arc(marker.x, marker.y, 4, 0, Math.PI * 2)
+      ctx.fillStyle = colors.foreground
+      ctx.fill()
+      ctx.beginPath()
+      ctx.arc(marker.x, marker.y, 1.8, 0, Math.PI * 2)
+      ctx.fillStyle = colors.background
+      ctx.fill()
+      ctx.fillStyle = colors.foreground
+      roundedRectPath(ctx, marker.boxX, marker.boxY, marker.boxWidth, 22, 2)
+      ctx.fill()
+      ctx.font = `600 12px ${metaFont}`
+      ctx.fillStyle = colors.background
+      ctx.textAlign = 'center'
+      ctx.fillText(marker.label, marker.boxX + marker.boxWidth / 2, marker.boxY + 15)
+    }
+  }
+}
+
+function exportFileName(): string {
+  const slug = props.label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80)
+  return `${slug || 'gistats-chart'}.png`
+}
+
+async function exportPng(): Promise<void> {
+  const scope = chartRef.value
+  const geo = geometry.value
+  if (!scope || !geo) return
+  try {
+    await document.fonts.ready
+  } catch {
+    // Use the fonts already available to the page.
+  }
+  const colors: ExportColors = {
+    background: readCssColor(scope, '--ui-bg', '#111113'),
+    foreground: readCssColor(scope, '--ui-fg', '#f2f0ea'),
+    muted: readCssColor(scope, '--ui-muted', '#918f88'),
+    lineStrong: readCssColor(scope, '--ui-line-strong', '#918f88'),
+  }
+  const metaFont = readMetaFont(scope)
+  const legendHeight = props.series.length > 1 ? 28 : 0
+  const scale = 2
+  const canvas = document.createElement('canvas')
+  canvas.width = width * scale
+  canvas.height = (height + legendHeight) * scale
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+
+  ctx.fillStyle = colors.background
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  if (legendHeight) {
+    ctx.save()
+    ctx.scale(scale, scale)
+    drawExportLegend(ctx, geo, colors, metaFont)
+    ctx.restore()
+  }
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, legendHeight * scale)
+  drawDots(ctx, scale, scale, geo, colors.foreground, 0, true)
+  ctx.restore()
+  ctx.save()
+  ctx.setTransform(scale, 0, 0, scale, 0, legendHeight * scale)
+  drawExportOverlay(ctx, geo, colors, metaFont)
+  ctx.restore()
+
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
+  if (!blob) return
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = exportFileName()
+  link.rel = 'noopener'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 function sizeCanvas(): void {
@@ -862,6 +1090,7 @@ function handleDoubleClick(event: MouseEvent): void {
 
 <template>
   <div
+    ref="chartRef"
     class="chart"
     :class="`chart--${tone}`"
     :style="chartStyle"
@@ -1052,16 +1281,24 @@ function handleDoubleClick(event: MouseEvent): void {
           </text>
         </g>
       </svg>
+      <div class="chart-actions">
+        <button
+          v-if="isZoomed"
+          type="button"
+          class="chart-action"
+          @click="resetZoom"
+        >
+          Reset zoom
+        </button>
+        <button
+          type="button"
+          class="chart-action"
+          @click="exportPng"
+        >
+          Export PNG
+        </button>
+      </div>
     </div>
-
-    <button
-      v-if="isZoomed"
-      type="button"
-      class="chart-reset"
-      @click="resetZoom"
-    >
-      Reset zoom
-    </button>
     <div class="chart-hint">Drag to zoom · double-click to reset</div>
   </div>
 </template>
@@ -1215,10 +1452,16 @@ function handleDoubleClick(event: MouseEvent): void {
   font-weight: 600;
 }
 
-.chart-reset {
+.chart-actions {
   position: absolute;
   top: 0.25rem;
   right: 0.25rem;
+  z-index: 2;
+  display: flex;
+  gap: 0.35rem;
+}
+
+.chart-action {
   padding: 0.25em 0.6em;
   border: 1px solid var(--ui-line-strong);
   border-radius: var(--ui-radius);
@@ -1229,7 +1472,7 @@ function handleDoubleClick(event: MouseEvent): void {
   font-size: 0.7rem;
 }
 
-.chart-reset:hover {
+.chart-action:hover {
   border-color: var(--ui-fg);
 }
 
