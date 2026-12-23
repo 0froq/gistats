@@ -1,5 +1,3 @@
-import { defineConfig } from 'bumpp'
-
-export default defineConfig({
+export default {
   files: ['package.json', 'packages/*/package.json'],
-})
+}
