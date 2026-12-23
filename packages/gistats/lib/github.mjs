@@ -41,7 +41,7 @@ export async function fetchRepoEvents({
     if (res.status === 403 || res.status === 429) {
       const body = await res.text()
       throw makeError(
-        `GitHub rate limited or forbidden (${res.status}). Use a cached repo, set GITHUB_TOKEN, or wait.`,
+        `GitHub rate limited or forbidden (${res.status}). Wait and try again.`,
         'RATE_LIMIT',
         { detail: body.slice(0, 300) },
       )
@@ -56,7 +56,10 @@ export async function fetchRepoEvents({
       })
     }
     const items = await res.json()
-    if (!Array.isArray(items) || items.length === 0) break
+    if (!Array.isArray(items) || items.length === 0) {
+      url = ''
+      break
+    }
     for (const item of items) {
       all.push({
         n: item.number,

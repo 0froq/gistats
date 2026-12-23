@@ -119,6 +119,19 @@ test('fetchRepoDaily reports other GitHub errors', async () => {
   )
 })
 
+test('fetchRepoDaily accepts a repository with no issues', async () => {
+  const fetchImpl = async () => jsonResponse([])
+  const data = await fetchRepoDaily({
+    owner: 'acme',
+    repo: 'empty',
+    fetch: fetchImpl,
+    generatedAt: '2026-01-02T00:00:00Z',
+  })
+  assert.equal(data.repo, 'acme/empty')
+  assert.equal(data.issues.created.length, 1)
+  assert.equal(data.issues.created[0], 0)
+})
+
 test('fetchRepoDaily stops with TOO_MANY_PAGES after 400 next-linked pages', async () => {
   const fetchImpl = async url => {
     const page = Number(new URL(url).searchParams.get('page') || 1)
