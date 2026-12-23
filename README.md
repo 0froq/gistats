@@ -154,9 +154,9 @@ New repositories are fetched in the browser directly from the GitHub API with th
 
 ## OG image
 
-`public/og.png` is a 1200×630 Open Graph image. Its background is the issue-open timeline of `devframes/devframe`; foreground copy, brand and metadata are rendered from `scripts/build-og.mjs`.
+`public/og.png` is a 1200×630 Open Graph image rendered from `src/OgCard.vue`. Its background is the site's real `StockChart.vue` dot chart for `devframes/devframe` open issues at low opacity; foreground copy and brand use the site's tokens and fonts. `scripts/build-og.mjs` starts Vite and screenshots `.og-card` with headless Chromium (Playwright).
 
-To regenerate the PNG after editing the template:
+To regenerate the PNG after editing the card:
 
 ```bash
 pnpm og:build
@@ -168,7 +168,7 @@ To refresh the background data from GitHub first (needs a token):
 GITHUB_TOKEN=$(gh auth token) node scripts/build-og.mjs --fetch
 ```
 
-While the dev server is running, open `/__og` or use the **OG Image** tab in Vue DevTools to preview the card and its social metadata.
+While the dev server is running, open `/__og` (social card preview), `/__og/render` (live card), or use the **OG Image** tab in Vue DevTools.
 
 Local values live in `.env` for development and are not uploaded by deploy. Use `pnpm start` only when you want the standalone Node API server on port 8787.
 

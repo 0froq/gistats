@@ -1,3 +1,23 @@
+function ogRenderHtml(): string {
+  return `<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>gistats · OG card render</title>
+    <style>
+      html, body { margin: 0; padding: 0; background: #f4f2ec; }
+      *, *::before, *::after { box-sizing: border-box; }
+      #app { width: 1200px; height: 630px; overflow: hidden; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/og-render.ts"></script>
+  </body>
+</html>`
+}
+
 function ogPreviewHtml(): string {
   const stamp = Date.now()
   return `<!doctype html>
@@ -42,7 +62,7 @@ function ogPreviewHtml(): string {
     <div class="wrap">
       <div class="bar">
         <span><strong>OG IMAGE PREVIEW</strong> · 1200 × 630</span>
-        <span><a href="/og.png?v=${stamp}" target="_blank" rel="noreferrer">Open /og.png</a></span>
+        <span><a href="/__og/render" target="_blank" rel="noreferrer">Live render</a> · <a href="/og.png?v=${stamp}" target="_blank" rel="noreferrer">Open /og.png</a></span>
       </div>
       <div class="card">
         <img src="/og.png?v=${stamp}" width="1200" height="630" alt="gistats OG image" />
@@ -90,14 +110,15 @@ export default function ogPreviewPlugin() {
       }
     }) {
       server.middlewares.use((req, res, next) => {
-        if (req.url?.split('?')[0] !== '/__og') {
+        const pathname = req.url?.split('?')[0]
+        if (pathname !== '/__og' && pathname !== '/__og/render') {
           next()
           return
         }
         res.statusCode = 200
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         res.setHeader('Cache-Control', 'no-store')
-        res.end(ogPreviewHtml())
+        res.end(pathname === '/__og/render' ? ogRenderHtml() : ogPreviewHtml())
       })
     },
   }
